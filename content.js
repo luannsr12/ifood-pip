@@ -6,6 +6,7 @@ const {blankSnapshot,displaySnapshot} = require(1);
 const createPreferences = require(2);
 const {createI18n} = require(3);
 const createFormat = require(4);
+const {createReconnect} = require(5);
 const HOST_ID = 'ifood-pip-companion-root';
 const ORDER_PATH = /^\/pedido\/([a-f\d-]{30,50})\/acompanhar\/?$/i;
 const POLL_INTERVAL = 60000;
@@ -15,21 +16,22 @@ if (location.origin === 'https://www.ifood.com.br' && !document.getElementById(H
 function start() {
   const preferences = createPreferences(() => window.localStorage);
   const state = {
-    host:null, launchButton:null, feedback:null, pip:null, pollTimer:null,
-    pollInFlight:false, pollFailures:0, pollCompleted:false, replay:null, capturedSummary:null, lastPageUpdateAt:0,
+    host:null, launchButton:null, feedback:null, pip:null, pollTimer:null, nextPollAt:0, pollDelay:0, lastCheckAt:0,
+    pollInFlight:false, pollFailures:0, pollCompleted:false, session:null, reconnecting:null,
+    replay:null, capturedSummary:null, lastPageUpdateAt:0,
     domTimer:null, activeOrderId:null, previousSignature:'', snapshot:blankSnapshot(),
-    orderDetails:{}, clockTimer:null, language:preferences.read('language'),
+    orderDetails:{}, clockTimer:null, language:preferences.read('language'), theme:preferences.read('theme'),
     mode:'compact', opening:false
   };
   const {t:tx,locale} = createI18n({
-    pt:require(5),
-    en:require(6),
-    es:require(7)
+    pt:require(6),
+    en:require(7),
+    es:require(8)
   },() => state.language);
   const format = createFormat(locale);
   const getOrderId = () => ORDER_PATH.exec(location.pathname)?.[1] || null;
   let view, polling;
-  const readOptionalPageInfo = require(8)(state);
+  const readOptionalPageInfo = require(9)(state);
   const renderPip = () => {
     if (['delivered','cancelled'].includes(displaySnapshot(state.snapshot,readOptionalPageInfo()).stage)) state.pollCompleted = true;
     if (polling?.isStopped()) polling.stopPolling();
@@ -38,14 +40,20 @@ function start() {
   const queueNextPoll = delay => polling.queueNextPoll(delay);
   const stopPolling = () => polling.stopPolling();
   const pollEvents = force => polling.pollEvents(force);
-  const refreshCaptured = require(9)({state,getOrderId,renderPip,queueNextPoll});
+  const refreshCaptured = require(10)({state,getOrderId,renderPip,queueNextPoll});
   polling = require(11)({state,getOrderId,renderPip,refreshCaptured,POLL_INTERVAL});
-  view = require(12)({state,tx,format,
-    readOptionalPageInfo,
-    estimateArrival:require(17)(state,format,tx),
-    changeLanguage,pollEvents,toggleMode
+  const session = createReconnect({state,renderPip,queueNextPoll,refreshCaptured,getOrderId,
+    focusOrderPage:() => window.focus(),
+    // Reloading renews the page's own session; the PiP closes with it.
+    reloadOrderPage:() => location.reload()});
+  view = require(12)({state,tx,format,readOptionalPageInfo,
+    estimateArrival:require(20)(state,format,tx),
+    actions:{changeLanguage,changeTheme,pollEvents,toggleMode,fitWindow,
+      focusOrder:() => window.focus(),
+      reconnect:session.reconnect,
+      reloadOrder:session.reloadOrderPage}
   });
-  const buildPipDocument = win => view.buildPipDocument(win);
+  const {COMPACT,FULL} = view;
 
   function changeLanguage(value) {
     if (!preferences.write('language',value)) return;
@@ -56,33 +64,48 @@ function start() {
     renderPip();
   }
 
+  function changeTheme(value) {
+    if (!preferences.write('theme',value)) return;
+    state.theme = value;
+    state.previousSignature = '';
+    renderPip();
+  }
+
   function toggleMode() {
     state.mode = state.mode === 'full' ? 'compact' : 'full';
     state.previousSignature = '';
     renderPip();
-    const height=state.mode==='compact'?view.compactHeight():view.fullHeight();
-    resizePip(height);
+    resizePip(state.mode === 'compact' ? COMPACT.height : view.naturalHeight());
+  }
+
+  function fitWindow() {
+    if (state.mode !== 'full') return;
+    resizePip(view.naturalHeight());
+  }
+
+  function measureFrame(win) {
+    if (state.pipFrameHeight !== null && state.pipFrameHeight !== undefined) return;
+    // requestWindow() can resolve before the native frame is laid out;
+    // measure only once it is visible.
+    state.pipFrameHeight = Math.max(0,win.outerHeight-win.innerHeight);
+    state.pipFrameWidth = Math.max(0,win.outerWidth-win.innerWidth);
   }
 
   function resizePip(height) {
     // Called synchronously from the user's click: resize consumes activation.
-    // Older browsers may ignore it; scrollable layouts remain usable.
+    // Older browsers may ignore it; the progressive fit keeps content usable.
     try {
       const win = state.pip;
-      if (!state.pipOuterWidth) {
-        // requestWindow() can resolve before the native frame is laid out;
-        // measure only at the first toggle, after it is visible.
-        state.pipOuterWidth = win.outerWidth;
-        state.pipFrameHeight = Math.max(0,win.outerHeight-win.innerHeight);
-        state.pipFrameWidth = Math.max(0,win.outerWidth-win.innerWidth);
-      }
-      // Use each mode's content width plus the measured native frame,
-      // avoiding accumulated rounding at fractional Windows display scales.
-      win.resizeTo((state.mode==='compact'?390:350)+(state.pipFrameWidth || 0), height + state.pipFrameHeight);
+      measureFrame(win);
+      const available = (win.screen?.availHeight || 900) - 40;
+      const width = state.mode === 'compact' ? COMPACT.width : FULL.width;
+      // Each mode's content size plus the measured native frame avoids
+      // accumulated rounding at fractional Windows display scales.
+      win.resizeTo(width + (state.pipFrameWidth || 0), Math.min(available, height + (state.pipFrameHeight || 0)));
     } catch { /* Window dimensions are ultimately controlled by the browser. */ }
   }
 
-  const {mountLaunchButton,setFeedback,syncLaunchButton} = require(18)({state,HOST_ID,tx,openOrClosePip});
+  const {mountLaunchButton,setFeedback,syncLaunchButton} = require(21)({state,HOST_ID,tx,openOrClosePip});
 
   async function openOrClosePip() {
     if (state.opening) return;
@@ -99,35 +122,28 @@ function start() {
     try {
       state.opening = true;
       state.mode = 'compact';
-      if (state.activeOrderId !== requestedOrderId) {state.pollFailures = 0; state.pollCompleted = false;}
-      const initialSnapshot=state.capturedSummary?.orderId === requestedOrderId ? state.capturedSummary.summary : blankSnapshot();
+      if (state.activeOrderId !== requestedOrderId) {state.pollFailures = 0; state.pollCompleted = false; state.session = null;}
       // Abrir ANTES de fazer fetch/await para preservar o gesto do clique.
       const opened = await window.documentPictureInPicture.requestWindow({
-        width:390,
-        height:state.mode === 'compact' ? view.compactHeight(initialSnapshot) : view.fullHeight(initialSnapshot),
+        width:COMPACT.width, height:COMPACT.height,
         preferInitialWindowPlacement:false, disallowReturnToOpener:true
       });
       if (getOrderId() !== requestedOrderId) {opened.close(); return;}
       state.pip = opened;
-      state.pipOuterWidth = null;
       state.pipFrameHeight = null;
+      state.pipFrameWidth = null;
+      state.reconnecting = null;
       state.activeOrderId = getOrderId();
       state.snapshot = state.capturedSummary?.orderId === state.activeOrderId ? state.capturedSummary.summary : blankSnapshot();
       state.previousSignature = '';
-      buildPipDocument(opened);
-      opened.requestAnimationFrame(()=>opened.requestAnimationFrame(()=>{
-        if(state.pip===opened && !state.pipOuterWidth) {
-          state.pipOuterWidth=opened.outerWidth;
-          state.pipFrameHeight=Math.max(0,opened.outerHeight-opened.innerHeight);
-          state.pipFrameWidth=Math.max(0,opened.outerWidth-opened.innerWidth);
-        }
-      }));
+      view.buildPipDocument(opened);
+      opened.requestAnimationFrame(()=>opened.requestAnimationFrame(()=>{ if (state.pip === opened) measureFrame(opened); }));
       opened.addEventListener('resize',renderPip);
       opened.addEventListener('pagehide',() => {
         opened.clearInterval(state.clockTimer);
         state.clockTimer = null;
         opened.clearTimeout(state.pollTimer);
-        if (state.pip === opened) {stopPolling(); state.pip = null;}
+        if (state.pip === opened) {stopPolling(); state.pip = null; state.reconnecting = null;}
         syncLaunchButton();
       },{once:true});
       renderPip();
@@ -169,6 +185,8 @@ function start() {
       state.activeOrderId = orderId;
       state.pollFailures = 0;
       state.pollCompleted = false;
+      state.session = null;
+      state.reconnecting = null;
       state.snapshot = state.capturedSummary?.orderId === orderId ? state.capturedSummary.summary : blankSnapshot();
       state.previousSignature = '';
       renderPip();
@@ -415,7 +433,9 @@ module.exports = {MILESTONES,blankSnapshot,safeImage,cleanStore,extractDetails,p
 function(module,exports,require){
 module.exports = function createPreferences(storage) {
   const definitions = {
-    language: {key:'ifood-pip-language', values:['pt','en','es'], fallback:'pt'}
+    language: {key:'ifood-pip-language', values:['pt','en','es'], fallback:'pt'},
+    // "auto" follows the operating system (prefers-color-scheme).
+    theme: {key:'ifood-pip-theme', values:['auto','light','dark'], fallback:'auto'}
   };
   return {
     read(name) {
@@ -469,13 +489,90 @@ module.exports = function createFormat(locale) {
 
 },
 function(module,exports,require){
-module.exports = {"pip_eta_late":{"message":"Atrasado"},"pip_eta_minutes":{"message":"~ $count$ minutos","placeholders":{"count":{"content":"$1"}}},"pip_estimated_arrival":{"message":"Chegada estimada"},"ui_update_failed":{"message":"Falha na atualização"},"extensionName":{"message":"iFood PiP — Pedido em Mini Janela"},"extensionDescription":{"message":"Acompanhe seu pedido iFood em uma janela flutuante compacta, com status e previsão de entrega. Extensão independente."},"ui_order_created":{"message":"Pedido criado"},"ui_order_placed":{"message":"Pedido realizado"},"ui_order_confirmed":{"message":"Pedido confirmado"},"ui_the_restaurant_is_preparing_your_order":{"message":"Preparando o pedido"},"ui_your_order_is_being_packed":{"message":"Pedido em separação"},"ui_courier_assigned":{"message":"Entregador atribuído"},"ui_courier_accepted_the_delivery":{"message":"Entregador aceitou a entrega"},"ui_courier_heading_to_the_restaurant":{"message":"Entregador indo ao restaurante"},"ui_courier_arrived_at_the_restaurant":{"message":"Entregador chegou ao restaurante"},"ui_order_ready_for_pickup":{"message":"Pedido pronto para retirada"},"ui_order_packed":{"message":"Separação concluída"},"ui_courier_picked_up_your_order":{"message":"Entregador retirou o pedido"},"ui_order_out_for_delivery":{"message":"Pedido saiu para entrega"},"ui_your_order_is_on_its_way":{"message":"Pedido a caminho de você"},"ui_courier_arrived_at_your_address":{"message":"Entregador chegou ao destino"},"ui_order_delivered":{"message":"Pedido entregue"},"ui_order_completed":{"message":"Pedido concluído"},"ui_order_canceled":{"message":"Pedido cancelado"},"ui_order_ready_courier_heading_to_the_store":{"message":"Pedido pronto · entregador indo à loja"},"ui_waiting_for_an_order_update":{"message":"Nenhuma etapa conhecida nos eventos"},"ui_checking_order_updates":{"message":"Consultando eventos do pedido…"},"ui_your_order_is_being_prepared_for_delivery":{"message":"O pedido está sendo preparado e logo sairá para entrega"},"ui_ifood_order":{"message":"Pedido iFood"},"ui_order":{"message":"Pedido"},"ui_live_order_tracking":{"message":"Acompanhamento ao vivo"},"ui_your_order_ifood_pip":{"message":"Seu pedido · iFood PiP"},"ui_order_mini_window":{"message":"Mini janela do pedido"},"ui_close_mini_window":{"message":"Fechar mini janela"},"ui_open_ifood_order_in_picture_in_picture":{"message":"Abrir acompanhamento do iFood em Picture-in-Picture"},"ui_your_browser_does_not_support_document_picture_in_picture_here":{"message":"Seu navegador não oferece Document Picture-in-Picture nesta página."},"ui_could_not_open_the_mini_window_click_the_button_again":{"message":"Não foi possível abrir a mini janela. Clique novamente no botão."},"ui_could_not_open_the_pip_window":{"message":"Falha ao abrir a janela PiP."},"ui_unexpected_order_response_from_ifood":{"message":"Resposta inesperada de eventos do iFood."},"ui_waiting_for_ifood_data_reload_the_page_if_needed":{"message":"Aguardando a primeira requisição do iFood. Recarregue a página se necessário."},"ui_could_not_refresh_waiting_for_ifood":{"message":"Não foi possível atualizar agora. Aguardando o iFood."},"ui_refresh_paused_open_order":{"message":"Consultas pausadas. Abra o pedido no iFood e atualize a página."},"ui_preparation_started_at":{"message":"Início do preparo"},"ui_your_order_has_been_delivered":{"message":"Seu pedido foi entregue."},"ui_completed":{"message":"Concluído"},"ui_see_details_on_the_order_page":{"message":"Veja os detalhes na página do pedido."},"ui_closed":{"message":"Encerrado"},"ui_your_courier_is_here":{"message":"Chegou por aí!"},"ui_get_ready_to_receive_your_order":{"message":"Prepare-se para receber seu pedido."},"ui_courier_at_your_address":{"message":"Entregador no destino"},"ui_order_delayed":{"message":"Pedido atrasado"},"ui_the_expected_time_has_passed":{"message":"O horário previsto já passou"},"ui_waiting_for_an_updated_ifood_estimate":{"message":"Aguardando nova previsão do iFood"},"ui_delivery_window":{"message":"Previsão de entrega"},"ui_delivery_window_tomorrow":{"message":"Previsão de entrega · amanhã"},"ui_tracking_your_order":{"message":"Acompanhando pedido"},"ui_the_estimate_appears_when_ifood_provides_it":{"message":"A previsão aparece quando o iFood informar."},"ui_not_enough_data_for_an_estimate":{"message":"Sem dados suficientes para estimar"},"ui_out_for_delivery":{"message":"Em rota de entrega"},"ui_store_to_address_distance":{"message":"distância loja → destino"},"ui_vehicle":{"message":"veículo"},"ui_departure_time":{"message":"horário de saída"},"ui_not_enough_trip_data_for_an_estimate":{"message":"Sem dados suficientes para estimar o trajeto"},"ui_estimated_trip_time_exceeded":{"message":"Tempo estimado de trajeto ultrapassado"},"ui_local_route_and_vehicle_estimate":{"message":"Estimativa local por percurso e veículo"},"ui_local_estimate_geographic_distance_1_3":{"message":"Estimativa local · distância geográfica × 1,3"},"ui_local_estimate_route_distance":{"message":"Estimativa local · distância do percurso"},"ui_order_status":{"message":"Andamento do pedido"},"ui_order_progress":{"message":"Etapas do pedido"},"ui_confirmed":{"message":"Confirmado"},"ui_preparing":{"message":"Preparando"},"ui_on_the_way":{"message":"A caminho"},"ui_delivered":{"message":"Entregue"},"ui_delivery_completed":{"message":"Entrega encerrada"},"ui_heading_to_the_restaurant":{"message":"Indo ao restaurante"},"ui_at_the_restaurant":{"message":"No restaurante"},"ui_delivering_your_order":{"message":"Responsável pela sua entrega"},"ui_courier":{"message":"Entregador"},"ui_motorbike":{"message":"Moto"},"ui_bicycle":{"message":"Bicicleta"},"ui_car":{"message":"Carro"},"ui_delivery_code":{"message":"Código de entrega"},"ui_share_when_receiving_your_order":{"message":"Informe ao receber o pedido"},"ui_refresh":{"message":"Atualizar"},"ui_view_order":{"message":"Ver pedido"},"ui_check_for_updates_now":{"message":"Consultar eventos agora"},"ui_waiting_for_ifood":{"message":"Esperando o iFood"},"ui_restaurant_logo":{"message":"Logo do restaurante"},"ui_courier_photo":{"message":"Foto do entregador"},"ui_language":{"message":"Idioma"},"order_arrives":{"message":"Chega em ~$count$ min","placeholders":{"count":{"content":"$1"}}},"order_late":{"message":"Há $count$ min de atraso","placeholders":{"count":{"content":"$1"}}},"order_route_late":{"message":"Há $count$ min além da estimativa","placeholders":{"count":{"content":"$1"}}},"order_by":{"message":"Até $time$","placeholders":{"time":{"content":"$1"}}},"order_waiting":{"message":"Aguardando $items$","placeholders":{"items":{"content":"$1"}}},"order_route":{"message":"$distance$ km · $vehicle$ · saiu às $time$","placeholders":{"distance":{"content":"$1"},"vehicle":{"content":"$2"},"time":{"content":"$3"}}},"order_number":{"message":"Pedido $number$","placeholders":{"number":{"content":"$1"}}},"order_updated":{"message":"Evento $event$ · consulta $time$","placeholders":{"event":{"content":"$1"},"time":{"content":"$2"}}},"order_unavailable":{"message":"Falha ao consultar ($reason$). Nova tentativa em instantes.","placeholders":{"reason":{"content":"$1"}}},"pip_expand":{"message":"Expandir acompanhamento"},"pip_collapse":{"message":"Recolher acompanhamento"},"language_pt":{"message":"Português (Brasil)"},"language_en":{"message":"Inglês"},"language_es":{"message":"Espanhol"},"pip_status_order_created":{"message":"Pedido criado"},"pip_status_order_placed":{"message":"Pedido recebido"},"pip_status_order_confirmed":{"message":"Pedido confirmado"},"pip_status_the_restaurant_is_preparing_your_order":{"message":"Preparando o pedido"},"pip_status_your_order_is_being_packed":{"message":"Separando o pedido"},"pip_status_courier_assigned":{"message":"Entregador definido"},"pip_status_courier_accepted_the_delivery":{"message":"Entrega aceita"},"pip_status_courier_heading_to_the_restaurant":{"message":"Indo até a loja"},"pip_status_courier_arrived_at_the_restaurant":{"message":"Entregador na loja"},"pip_status_order_ready_for_pickup":{"message":"Pronto para retirada"},"pip_status_order_packed":{"message":"Pedido separado"},"pip_status_courier_picked_up_your_order":{"message":"Pedido retirado"},"pip_status_order_out_for_delivery":{"message":"Saiu para entrega"},"pip_status_your_order_is_on_its_way":{"message":"A caminho de você"},"pip_status_courier_arrived_at_your_address":{"message":"Chegou por aí"},"pip_status_order_delivered":{"message":"Pedido concluído"},"pip_status_order_completed":{"message":"Pedido concluído"},"pip_status_order_canceled":{"message":"Pedido cancelado"},"pip_status_order_ready_courier_heading_to_the_store":{"message":"Pronto para retirada"},"pip_status_checking_order_updates":{"message":"Consultando pedido"},"pip_status_waiting_for_an_order_update":{"message":"Aguardando novidades"},"pip_eta_minutes_one":{"message":"~ $count$ minuto","placeholders":{"count":{"content":"$1"}}},"pip_checked_at":{"message":"Evento: $time$","placeholders":{"time":{"content":"$1"}}},"pip_route_arrival":{"message":"Chega em ~ $count$ minutos","placeholders":{"count":{"content":"$1"}}},"pip_route_arrival_one":{"message":"Chega em ~ $count$ minuto","placeholders":{"count":{"content":"$1"}}},"ui_ifood_requested_a_new_verification":{"message":"iFood pediu verificação"},"ui_ifood_session_needs_renewal":{"message":"Sessão do iFood expirou"},"ui_ifood_updated_estimate":{"message":"Previsão atualizada pelo iFood"},"ui_courier_has_another_delivery":{"message":"Entregador com outra entrega na rota"},"ui_route_taking_longer":{"message":"Trajeto mais longo que o estimado"},"ui_arriving_any_moment":{"message":"Chegando a qualquer momento"},"ui_arriving_soon":{"message":"Chegando em breve"},"order_on_route_for":{"message":"Em rota há $count$ min","placeholders":{"count":{"content":"$1"}}},"order_store_late":{"message":"Saiu da loja $count$ min após a previsão","placeholders":{"count":{"content":"$1"}}}};
+// Classifies replayed responses and coordinates a user-initiated reconnection.
+//
+// Long orders can outlive the page's Cloudflare clearance or iFood session
+// while the order tab is hidden. Repeating a request that was refused does not
+// renew anything and, to bot protection, looks like unattended automation.
+// Those refusals therefore pause polling at once and offer "Reconnect": the
+// person brings the order page forward and the site renews its own session.
+// The extension never solves, bypasses or simulates a verification.
+
+const KINDS = Object.freeze({ok:'ok', challenge:'challenge', auth:'auth', rate:'rate', server:'server', http:'http', invalid:'invalid', network:'network', waiting:'waiting'});
+
+function header(response, name) {
+  try { return response?.headers?.get?.(name) || ''; } catch { return ''; }
+}
+
+function classifyResponse(response) {
+  if (!response) return KINDS.network;
+  // Documented Cloudflare marker for any challenge page served to fetch/XHR.
+  if (header(response,'cf-mitigated').toLowerCase() === 'challenge') return KINDS.challenge;
+  const html = /text\/html/i.test(header(response,'content-type'));
+  if (response.ok) return html ? KINDS.challenge : KINDS.ok;
+  if (response.status === 401 || response.status === 403) return html ? KINDS.challenge : KINDS.auth;
+  if (response.status === 429) return KINDS.rate;
+  if (response.status >= 500) return KINDS.server;
+  return KINDS.http;
+}
+
+const isSessionIssue = kind => kind === KINDS.challenge || kind === KINDS.auth;
+
+function sessionMessage(kind) {
+  return kind === KINDS.challenge ? 'ui_ifood_requested_a_new_verification' : 'ui_ifood_session_needs_renewal';
+}
+
+function createReconnect({state, renderPip, queueNextPoll, refreshCaptured, getOrderId, focusOrderPage, reloadOrderPage, WAIT = 20000, PROBE_AFTER = 4000}) {
+  async function reconnect() {
+    const pip = state.pip;
+    if (!pip || pip.closed || state.reconnecting) return;
+    const orderId = getOrderId();
+    if (!orderId) return;
+    // Called from the click: focusing the order tab needs this user gesture.
+    try { focusOrderPage(); } catch { /* The browser may refuse focus. */ }
+    state.reconnecting = {startedAt: Date.now()};
+    renderPip();
+    const sleep = ms => new Promise(resolve => pip.setTimeout(resolve, ms));
+    const resolved = () => !state.session && state.pollFailures < 4;
+    let probed = false;
+    try {
+      for (let waited = 0; waited < WAIT && !resolved(); waited += 500) {
+        await sleep(500);
+        if (state.pip !== pip || pip.closed || getOrderId() !== orderId) return;
+        if (!probed && waited >= PROBE_AFTER && !resolved()) {
+          // A single check: the visible page may already have renewed cookies.
+          probed = true;
+          try {
+            const result = await refreshCaptured(orderId);
+            if (result.ok) { state.session = null; state.pollFailures = 0; state.snapshot.issue = ''; }
+          } catch { /* Keep waiting for the page itself. */ }
+        }
+      }
+      if (resolved()) {
+        state.snapshot.issue = '';
+        queueNextPoll();
+      } else {
+        // The page did not recover on its own: only a reload renews it.
+        state.session = {...(state.session || {kind:KINDS.http}), needsReload:true};
+      }
+    } finally {
+      if (state.pip === pip) { state.reconnecting = null; renderPip(); }
+    }
+  }
+  return {reconnect, reloadOrderPage};
+}
+
+module.exports = {KINDS, classifyResponse, isSessionIssue, sessionMessage, createReconnect};
+
 },
 function(module,exports,require){
-module.exports = {"pip_eta_late":{"message":"Delayed"},"pip_eta_minutes":{"message":"~ $count$ minutes","placeholders":{"count":{"content":"$1"}}},"pip_estimated_arrival":{"message":"Estimated arrival"},"ui_update_failed":{"message":"Update failed"},"extensionName":{"message":"iFood PiP — Order Mini Window"},"extensionDescription":{"message":"Unofficial iFood order tracking in a compact floating window, with delivery status, route estimates and three interface languages."},"ui_order_created":{"message":"Order created"},"ui_order_placed":{"message":"Order placed"},"ui_order_confirmed":{"message":"Order confirmed"},"ui_the_restaurant_is_preparing_your_order":{"message":"Preparing your order"},"ui_your_order_is_being_packed":{"message":"Your order is being packed"},"ui_courier_assigned":{"message":"Courier assigned"},"ui_courier_accepted_the_delivery":{"message":"Courier accepted the delivery"},"ui_courier_heading_to_the_restaurant":{"message":"Courier heading to the restaurant"},"ui_courier_arrived_at_the_restaurant":{"message":"Courier arrived at the restaurant"},"ui_order_ready_for_pickup":{"message":"Order ready for pickup"},"ui_order_packed":{"message":"Order packed"},"ui_courier_picked_up_your_order":{"message":"Courier picked up your order"},"ui_order_out_for_delivery":{"message":"Order out for delivery"},"ui_your_order_is_on_its_way":{"message":"Your order is on its way"},"ui_courier_arrived_at_your_address":{"message":"Courier arrived at your address"},"ui_order_delivered":{"message":"Order delivered"},"ui_order_completed":{"message":"Order completed"},"ui_order_canceled":{"message":"Order canceled"},"ui_order_ready_courier_heading_to_the_store":{"message":"Order ready · courier heading to the store"},"ui_waiting_for_an_order_update":{"message":"Waiting for an order update"},"ui_checking_order_updates":{"message":"Checking order updates…"},"ui_your_order_is_being_prepared_for_delivery":{"message":"Your order is being prepared for delivery"},"ui_ifood_order":{"message":"iFood order"},"ui_order":{"message":"Order"},"ui_live_order_tracking":{"message":"Live order tracking"},"ui_your_order_ifood_pip":{"message":"Your order · iFood PiP"},"ui_order_mini_window":{"message":"Order mini window"},"ui_close_mini_window":{"message":"Close mini window"},"ui_open_ifood_order_in_picture_in_picture":{"message":"Open iFood order in Picture-in-Picture"},"ui_your_browser_does_not_support_document_picture_in_picture_here":{"message":"Your browser does not support Document Picture-in-Picture here."},"ui_could_not_open_the_mini_window_click_the_button_again":{"message":"Could not open the mini window. Click the button again."},"ui_could_not_open_the_pip_window":{"message":"Could not open the PiP window."},"ui_unexpected_order_response_from_ifood":{"message":"Unexpected order response from iFood."},"ui_waiting_for_ifood_data_reload_the_page_if_needed":{"message":"Waiting for iFood data. Reload the page if needed."},"ui_could_not_refresh_waiting_for_ifood":{"message":"Could not refresh. Waiting for iFood."},"ui_refresh_paused_open_order":{"message":"Updates paused. Open your iFood order and refresh the page."},"ui_preparation_started_at":{"message":"Preparation started"},"ui_your_order_has_been_delivered":{"message":"Your order has been delivered."},"ui_completed":{"message":"Completed"},"ui_see_details_on_the_order_page":{"message":"See details on the order page."},"ui_closed":{"message":"Closed"},"ui_your_courier_is_here":{"message":"Your courier is here!"},"ui_get_ready_to_receive_your_order":{"message":"Get ready to receive your order."},"ui_courier_at_your_address":{"message":"Courier at your address"},"ui_order_delayed":{"message":"Order delayed"},"ui_the_expected_time_has_passed":{"message":"The expected time has passed"},"ui_waiting_for_an_updated_ifood_estimate":{"message":"Waiting for an updated iFood estimate"},"ui_delivery_window":{"message":"Delivery window"},"ui_delivery_window_tomorrow":{"message":"Delivery window · tomorrow"},"ui_tracking_your_order":{"message":"Tracking your order"},"ui_the_estimate_appears_when_ifood_provides_it":{"message":"The estimate appears when iFood provides it."},"ui_not_enough_data_for_an_estimate":{"message":"Not enough data for an estimate"},"ui_out_for_delivery":{"message":"Out for delivery"},"ui_store_to_address_distance":{"message":"store-to-address distance"},"ui_vehicle":{"message":"vehicle"},"ui_departure_time":{"message":"departure time"},"ui_not_enough_trip_data_for_an_estimate":{"message":"Not enough trip data for an estimate"},"ui_estimated_trip_time_exceeded":{"message":"Estimated trip time exceeded"},"ui_local_route_and_vehicle_estimate":{"message":"Local route and vehicle estimate"},"ui_local_estimate_geographic_distance_1_3":{"message":"Local estimate · geographic distance × 1.3"},"ui_local_estimate_route_distance":{"message":"Local estimate · route distance"},"ui_order_status":{"message":"Order status"},"ui_order_progress":{"message":"Order progress"},"ui_confirmed":{"message":"Confirmed"},"ui_preparing":{"message":"Preparing"},"ui_on_the_way":{"message":"On the way"},"ui_delivered":{"message":"Delivered"},"ui_delivery_completed":{"message":"Delivery completed"},"ui_heading_to_the_restaurant":{"message":"Heading to the restaurant"},"ui_at_the_restaurant":{"message":"At the restaurant"},"ui_delivering_your_order":{"message":"Delivering your order"},"ui_courier":{"message":"Courier"},"ui_motorbike":{"message":"Motorbike"},"ui_bicycle":{"message":"Bicycle"},"ui_car":{"message":"Car"},"ui_delivery_code":{"message":"Delivery code"},"ui_share_when_receiving_your_order":{"message":"Share when receiving your order"},"ui_refresh":{"message":"Refresh"},"ui_view_order":{"message":"View order"},"ui_check_for_updates_now":{"message":"Check for updates now"},"ui_waiting_for_ifood":{"message":"Waiting for iFood"},"ui_restaurant_logo":{"message":"Restaurant logo"},"ui_courier_photo":{"message":"Courier photo"},"ui_language":{"message":"Language"},"order_arrives":{"message":"Arrives in ~$count$ min","placeholders":{"count":{"content":"$1"}}},"order_late":{"message":"$count$ min late","placeholders":{"count":{"content":"$1"}}},"order_route_late":{"message":"$count$ min past the estimate","placeholders":{"count":{"content":"$1"}}},"order_by":{"message":"By $time$","placeholders":{"time":{"content":"$1"}}},"order_waiting":{"message":"Waiting for $items$","placeholders":{"items":{"content":"$1"}}},"order_route":{"message":"$distance$ km · $vehicle$ · left $time$","placeholders":{"distance":{"content":"$1"},"vehicle":{"content":"$2"},"time":{"content":"$3"}}},"order_number":{"message":"Order $number$","placeholders":{"number":{"content":"$1"}}},"order_updated":{"message":"Event $event$ · checked $time$","placeholders":{"event":{"content":"$1"},"time":{"content":"$2"}}},"order_unavailable":{"message":"Check failed ($reason$). Retrying shortly.","placeholders":{"reason":{"content":"$1"}}},"pip_expand":{"message":"Expand tracking"},"pip_collapse":{"message":"Collapse tracking"},"language_pt":{"message":"Portuguese (Brazil)"},"language_en":{"message":"English"},"language_es":{"message":"Spanish"},"pip_status_order_created":{"message":"Order placed"},"pip_status_order_placed":{"message":"Order received"},"pip_status_order_confirmed":{"message":"Order confirmed"},"pip_status_the_restaurant_is_preparing_your_order":{"message":"Preparing your order"},"pip_status_your_order_is_being_packed":{"message":"Packing your order"},"pip_status_courier_assigned":{"message":"Courier assigned"},"pip_status_courier_accepted_the_delivery":{"message":"Delivery accepted"},"pip_status_courier_heading_to_the_restaurant":{"message":"Heading to the store"},"pip_status_courier_arrived_at_the_restaurant":{"message":"Courier at the store"},"pip_status_order_ready_for_pickup":{"message":"Ready for pickup"},"pip_status_order_packed":{"message":"Order packed"},"pip_status_courier_picked_up_your_order":{"message":"Order picked up"},"pip_status_order_out_for_delivery":{"message":"Out for delivery"},"pip_status_your_order_is_on_its_way":{"message":"On the way"},"pip_status_courier_arrived_at_your_address":{"message":"Your courier is here"},"pip_status_order_delivered":{"message":"Order completed"},"pip_status_order_completed":{"message":"Order completed"},"pip_status_order_canceled":{"message":"Order cancelled"},"pip_status_order_ready_courier_heading_to_the_store":{"message":"Ready for pickup"},"pip_status_checking_order_updates":{"message":"Checking your order"},"pip_status_waiting_for_an_order_update":{"message":"Waiting for updates"},"pip_eta_minutes_one":{"message":"~ $count$ minute","placeholders":{"count":{"content":"$1"}}},"pip_checked_at":{"message":"Event: $time$","placeholders":{"time":{"content":"$1"}}},"pip_route_arrival":{"message":"Arrives in ~ $count$ minutes","placeholders":{"count":{"content":"$1"}}},"pip_route_arrival_one":{"message":"Arrives in ~ $count$ minute","placeholders":{"count":{"content":"$1"}}},"ui_ifood_requested_a_new_verification":{"message":"iFood asks to verify"},"ui_ifood_session_needs_renewal":{"message":"iFood session expired"},"ui_ifood_updated_estimate":{"message":"Estimate updated by iFood"},"ui_courier_has_another_delivery":{"message":"Courier has another drop-off on the way"},"ui_route_taking_longer":{"message":"Route taking longer than estimated"},"ui_arriving_any_moment":{"message":"Arriving any moment"},"ui_arriving_soon":{"message":"Arriving soon"},"order_on_route_for":{"message":"On the way for $count$ min","placeholders":{"count":{"content":"$1"}}},"order_store_late":{"message":"Left the store $count$ min after the window","placeholders":{"count":{"content":"$1"}}}};
+module.exports = {"extensionName":{"message":"iFood PiP — Pedido em Mini Janela"},"extensionDescription":{"message":"Acompanhe seu pedido iFood em uma janela flutuante compacta, com status e previsão de entrega. Extensão independente."},"ui_order_created":{"message":"Pedido criado"},"ui_order_placed":{"message":"Pedido realizado"},"ui_order_confirmed":{"message":"Pedido confirmado"},"ui_the_restaurant_is_preparing_your_order":{"message":"Preparando o pedido"},"ui_your_order_is_being_packed":{"message":"Pedido em separação"},"ui_courier_assigned":{"message":"Entregador atribuído"},"ui_courier_accepted_the_delivery":{"message":"Entregador aceitou a entrega"},"ui_courier_heading_to_the_restaurant":{"message":"Entregador indo ao restaurante"},"ui_courier_arrived_at_the_restaurant":{"message":"Entregador chegou ao restaurante"},"ui_order_ready_for_pickup":{"message":"Pedido pronto para retirada"},"ui_order_packed":{"message":"Separação concluída"},"ui_courier_picked_up_your_order":{"message":"Entregador retirou o pedido"},"ui_order_out_for_delivery":{"message":"Pedido saiu para entrega"},"ui_your_order_is_on_its_way":{"message":"Pedido a caminho de você"},"ui_courier_arrived_at_your_address":{"message":"Entregador chegou ao destino"},"ui_order_delivered":{"message":"Pedido entregue"},"ui_order_completed":{"message":"Pedido concluído"},"ui_order_canceled":{"message":"Pedido cancelado"},"ui_order_ready_courier_heading_to_the_store":{"message":"Pedido pronto · entregador indo à loja"},"ui_waiting_for_an_order_update":{"message":"Nenhuma etapa conhecida nos eventos"},"ui_checking_order_updates":{"message":"Consultando eventos do pedido…"},"ui_ifood_order":{"message":"Pedido iFood"},"ui_your_order_ifood_pip":{"message":"Seu pedido · iFood PiP"},"ui_order_mini_window":{"message":"Mini janela do pedido"},"ui_close_mini_window":{"message":"Fechar mini janela"},"ui_open_ifood_order_in_picture_in_picture":{"message":"Abrir acompanhamento do iFood em Picture-in-Picture"},"ui_your_browser_does_not_support_document_picture_in_picture_here":{"message":"Seu navegador não oferece Document Picture-in-Picture nesta página."},"ui_could_not_open_the_mini_window_click_the_button_again":{"message":"Não foi possível abrir a mini janela. Clique novamente no botão."},"ui_could_not_open_the_pip_window":{"message":"Falha ao abrir a janela PiP."},"ui_unexpected_order_response_from_ifood":{"message":"Resposta inesperada de eventos do iFood."},"ui_waiting_for_ifood_data_reload_the_page_if_needed":{"message":"Aguardando a primeira requisição do iFood. Recarregue a página se necessário."},"ui_could_not_refresh_waiting_for_ifood":{"message":"Não foi possível atualizar agora. Aguardando o iFood."},"ui_refresh_paused_open_order":{"message":"Pausado após 4 falhas"},"ui_your_order_has_been_delivered":{"message":"Seu pedido foi entregue."},"ui_completed":{"message":"Concluído"},"ui_see_details_on_the_order_page":{"message":"Veja os detalhes na página do pedido."},"ui_closed":{"message":"Encerrado"},"ui_your_courier_is_here":{"message":"Chegou por aí!"},"ui_get_ready_to_receive_your_order":{"message":"Prepare-se para receber seu pedido."},"ui_courier_at_your_address":{"message":"Entregador no destino"},"ui_order_delayed":{"message":"Pedido atrasado"},"ui_delivery_window":{"message":"Previsão de entrega"},"ui_delivery_window_tomorrow":{"message":"Previsão de entrega · amanhã"},"ui_tracking_your_order":{"message":"Acompanhando pedido"},"ui_the_estimate_appears_when_ifood_provides_it":{"message":"A previsão aparece quando o iFood informar."},"ui_not_enough_data_for_an_estimate":{"message":"Sem dados suficientes para estimar"},"ui_out_for_delivery":{"message":"Em rota de entrega"},"ui_store_to_address_distance":{"message":"distância loja → destino"},"ui_vehicle":{"message":"veículo"},"ui_departure_time":{"message":"horário de saída"},"ui_not_enough_trip_data_for_an_estimate":{"message":"Sem dados suficientes para estimar o trajeto"},"ui_local_estimate_geographic_distance_1_3":{"message":"Estimativa local · distância geográfica × 1,3"},"ui_local_estimate_route_distance":{"message":"Estimativa local · distância do percurso"},"ui_order_progress":{"message":"Etapas do pedido"},"ui_confirmed":{"message":"Confirmado"},"ui_preparing":{"message":"Preparando"},"ui_on_the_way":{"message":"A caminho"},"ui_delivered":{"message":"Entregue"},"ui_delivery_completed":{"message":"Entrega encerrada"},"ui_heading_to_the_restaurant":{"message":"Indo ao restaurante"},"ui_at_the_restaurant":{"message":"No restaurante"},"ui_delivering_your_order":{"message":"Responsável pela sua entrega"},"ui_motorbike":{"message":"Moto"},"ui_bicycle":{"message":"Bicicleta"},"ui_car":{"message":"Carro"},"ui_delivery_code":{"message":"Código de entrega"},"ui_share_when_receiving_your_order":{"message":"Informe ao receber o pedido"},"ui_view_order":{"message":"Ver pedido"},"ui_check_for_updates_now":{"message":"Consultar eventos agora"},"ui_waiting_for_ifood":{"message":"Esperando o iFood"},"ui_restaurant_logo":{"message":"Logo do restaurante"},"ui_courier_photo":{"message":"Foto do entregador"},"ui_language":{"message":"Idioma"},"order_arrives":{"message":"Chega em ~$count$ min","placeholders":{"count":{"content":"$1"}}},"order_late":{"message":"Há $count$ min de atraso","placeholders":{"count":{"content":"$1"}}},"order_by":{"message":"Até $time$","placeholders":{"time":{"content":"$1"}}},"order_waiting":{"message":"Aguardando $items$","placeholders":{"items":{"content":"$1"}}},"order_route":{"message":"$distance$ km · $vehicle$ · saiu às $time$","placeholders":{"distance":{"content":"$1"},"vehicle":{"content":"$2"},"time":{"content":"$3"}}},"order_unavailable":{"message":"Falha ao consultar ($reason$). Nova tentativa em instantes.","placeholders":{"reason":{"content":"$1"}}},"pip_expand":{"message":"Expandir acompanhamento"},"pip_collapse":{"message":"Recolher acompanhamento"},"language_pt":{"message":"Português (Brasil)"},"language_en":{"message":"Inglês"},"language_es":{"message":"Espanhol"},"pip_status_order_created":{"message":"Pedido criado"},"pip_status_order_placed":{"message":"Pedido recebido"},"pip_status_order_confirmed":{"message":"Pedido confirmado"},"pip_status_the_restaurant_is_preparing_your_order":{"message":"Preparando o pedido"},"pip_status_your_order_is_being_packed":{"message":"Separando o pedido"},"pip_status_courier_assigned":{"message":"Entregador definido"},"pip_status_courier_accepted_the_delivery":{"message":"Entrega aceita"},"pip_status_courier_heading_to_the_restaurant":{"message":"Indo até a loja"},"pip_status_courier_arrived_at_the_restaurant":{"message":"Entregador na loja"},"pip_status_order_ready_for_pickup":{"message":"Pronto para retirada"},"pip_status_order_packed":{"message":"Pedido separado"},"pip_status_courier_picked_up_your_order":{"message":"Pedido retirado"},"pip_status_order_out_for_delivery":{"message":"Saiu para entrega"},"pip_status_your_order_is_on_its_way":{"message":"A caminho de você"},"pip_status_courier_arrived_at_your_address":{"message":"Chegou por aí"},"pip_status_order_delivered":{"message":"Pedido concluído"},"pip_status_order_completed":{"message":"Pedido concluído"},"pip_status_order_canceled":{"message":"Pedido cancelado"},"pip_status_order_ready_courier_heading_to_the_store":{"message":"Pronto para retirada"},"pip_status_checking_order_updates":{"message":"Consultando pedido"},"pip_status_waiting_for_an_order_update":{"message":"Aguardando novidades"},"ui_ifood_updated_estimate":{"message":"Previsão atualizada pelo iFood"},"ui_courier_has_another_delivery":{"message":"Entregador com outra entrega na rota"},"ui_route_taking_longer":{"message":"Trajeto mais longo que o estimado"},"ui_arriving_any_moment":{"message":"Chegando a qualquer momento"},"ui_arriving_soon":{"message":"Chegando em breve"},"order_on_route_for":{"message":"Em rota há $count$ min","placeholders":{"count":{"content":"$1"}}},"order_store_late":{"message":"Saiu da loja $count$ min após a previsão","placeholders":{"count":{"content":"$1"}}},"ui_updating":{"message":"Atualizando…"},"ui_tracking_finished":{"message":"Acompanhamento encerrado"},"ui_updates_paused":{"message":"Atualizações pausadas"},"pip_updated_at":{"message":"Atualizado às $time$","placeholders":{"time":{"content":"$1"}}},"pip_last_event_at":{"message":"Último evento às $time$","placeholders":{"time":{"content":"$1"}}},"pip_next_check_in":{"message":"próxima consulta em $count$ s","placeholders":{"count":{"content":"$1"}}},"pip_minutes_short":{"message":"~$count$ min","placeholders":{"count":{"content":"$1"}}},"pip_minutes":{"message":"$count$ min","placeholders":{"count":{"content":"$1"}}},"pip_late_by":{"message":"atrasado $count$ min","placeholders":{"count":{"content":"$1"}}},"pip_caption_tomorrow":{"message":"previsão · amanhã"},"pip_caption_window":{"message":"previsão"},"pip_caption_ifood":{"message":"previsão do iFood"},"pip_caption_arrives_at":{"message":"chega ~$time$","placeholders":{"time":{"content":"$1"}}},"pip_caption_other_delivery":{"message":"outra entrega antes"},"pip_caption_longer_route":{"message":"trajeto mais longo"},"pip_now":{"message":"agora"},"pip_caption_arriving":{"message":"chegando"},"pip_caption_on_route":{"message":"em rota"},"pip_caption_late":{"message":"de atraso"},"pip_caption_courier_here":{"message":"chegou"},"pip_caption_delivered":{"message":"entregue"},"pip_caption_no_estimate":{"message":"sem previsão"},"ui_reconnecting_to_ifood":{"message":"Reconectando ao iFood…"},"ui_reload_the_order_page_to_continue":{"message":"Recarregue o pedido"},"ui_reload":{"message":"Recarregar"},"ui_reload_closes_the_mini_window":{"message":"Recarrega a página do pedido. A mini janela fecha; reabra pelo botão na página."},"ui_ifood_requested_a_new_verification":{"message":"iFood pediu verificação"},"ui_ifood_session_needs_renewal":{"message":"Sessão do iFood expirou"},"ui_reconnect":{"message":"Reconectar"},"ui_reconnect_hint":{"message":"Traz a página do pedido para a frente para o iFood renovar a sessão"},"ui_theme":{"message":"Tema"},"ui_theme_auto":{"message":"Sistema"},"ui_theme_light":{"message":"Claro"},"ui_theme_dark":{"message":"Escuro"},"ui_settings":{"message":"Ajustes"},"pip_caption_estimated":{"message":"chegada estimada"},"pip_paused":{"message":"Pausado"},"pip_finished":{"message":"Encerrado"}};
 },
 function(module,exports,require){
-module.exports = {"pip_eta_late":{"message":"Retrasado"},"pip_eta_minutes":{"message":"~ $count$ minutos","placeholders":{"count":{"content":"$1"}}},"pip_estimated_arrival":{"message":"Llegada estimada"},"ui_update_failed":{"message":"Error al actualizar"},"extensionName":{"message":"iFood PiP — Pedido en Miniventana"},"extensionDescription":{"message":"Sigue tu pedido de iFood en una ventana flotante compacta, con estado y previsión de entrega. Extensión independiente."},"ui_order_created":{"message":"Pedido creado"},"ui_order_placed":{"message":"Pedido realizado"},"ui_order_confirmed":{"message":"Pedido confirmado"},"ui_the_restaurant_is_preparing_your_order":{"message":"Preparando tu pedido"},"ui_your_order_is_being_packed":{"message":"Tu pedido se está preparando"},"ui_courier_assigned":{"message":"Repartidor asignado"},"ui_courier_accepted_the_delivery":{"message":"El repartidor aceptó la entrega"},"ui_courier_heading_to_the_restaurant":{"message":"El repartidor va al restaurante"},"ui_courier_arrived_at_the_restaurant":{"message":"El repartidor llegó al restaurante"},"ui_order_ready_for_pickup":{"message":"Pedido listo para recoger"},"ui_order_packed":{"message":"Preparación terminada"},"ui_courier_picked_up_your_order":{"message":"El repartidor recogió tu pedido"},"ui_order_out_for_delivery":{"message":"Pedido en reparto"},"ui_your_order_is_on_its_way":{"message":"Tu pedido está en camino"},"ui_courier_arrived_at_your_address":{"message":"El repartidor llegó a tu dirección"},"ui_order_delivered":{"message":"Pedido entregado"},"ui_order_completed":{"message":"Pedido completado"},"ui_order_canceled":{"message":"Pedido cancelado"},"ui_order_ready_courier_heading_to_the_store":{"message":"Pedido listo · repartidor hacia la tienda"},"ui_waiting_for_an_order_update":{"message":"Esperando actualización del pedido"},"ui_checking_order_updates":{"message":"Consultando el pedido…"},"ui_your_order_is_being_prepared_for_delivery":{"message":"Tu pedido se está preparando para el reparto"},"ui_ifood_order":{"message":"Pedido iFood"},"ui_order":{"message":"Pedido"},"ui_live_order_tracking":{"message":"Seguimiento en vivo"},"ui_your_order_ifood_pip":{"message":"Tu pedido · iFood PiP"},"ui_order_mini_window":{"message":"Ventana del pedido"},"ui_close_mini_window":{"message":"Cerrar miniventana"},"ui_open_ifood_order_in_picture_in_picture":{"message":"Abrir pedido iFood en Picture-in-Picture"},"ui_your_browser_does_not_support_document_picture_in_picture_here":{"message":"Tu navegador no admite Document Picture-in-Picture aquí."},"ui_could_not_open_the_mini_window_click_the_button_again":{"message":"No se pudo abrir la ventana. Pulsa el botón otra vez."},"ui_could_not_open_the_pip_window":{"message":"No se pudo abrir la ventana PiP."},"ui_unexpected_order_response_from_ifood":{"message":"Respuesta inesperada de iFood."},"ui_waiting_for_ifood_data_reload_the_page_if_needed":{"message":"Esperando datos de iFood. Recarga la página si es necesario."},"ui_could_not_refresh_waiting_for_ifood":{"message":"No se pudo actualizar. Esperando a iFood."},"ui_refresh_paused_open_order":{"message":"Consultas pausadas. Abre tu pedido en iFood y actualiza la página."},"ui_preparation_started_at":{"message":"Inicio de la preparación"},"ui_your_order_has_been_delivered":{"message":"Tu pedido ha sido entregado."},"ui_completed":{"message":"Completado"},"ui_see_details_on_the_order_page":{"message":"Consulta los detalles en la página del pedido."},"ui_closed":{"message":"Finalizado"},"ui_your_courier_is_here":{"message":"¡Tu repartidor llegó!"},"ui_get_ready_to_receive_your_order":{"message":"Prepárate para recibir tu pedido."},"ui_courier_at_your_address":{"message":"Repartidor en tu dirección"},"ui_order_delayed":{"message":"Pedido retrasado"},"ui_the_expected_time_has_passed":{"message":"La hora prevista ya pasó"},"ui_waiting_for_an_updated_ifood_estimate":{"message":"Esperando nueva previsión de iFood"},"ui_delivery_window":{"message":"Horario de entrega"},"ui_delivery_window_tomorrow":{"message":"Horario de entrega · mañana"},"ui_tracking_your_order":{"message":"Siguiendo tu pedido"},"ui_the_estimate_appears_when_ifood_provides_it":{"message":"La previsión aparecerá cuando iFood la indique."},"ui_not_enough_data_for_an_estimate":{"message":"Faltan datos para estimar"},"ui_out_for_delivery":{"message":"En reparto"},"ui_store_to_address_distance":{"message":"distancia tienda → destino"},"ui_vehicle":{"message":"vehículo"},"ui_departure_time":{"message":"hora de salida"},"ui_not_enough_trip_data_for_an_estimate":{"message":"Faltan datos para estimar el trayecto"},"ui_estimated_trip_time_exceeded":{"message":"Tiempo estimado de trayecto superado"},"ui_local_route_and_vehicle_estimate":{"message":"Estimación local por trayecto y vehículo"},"ui_local_estimate_geographic_distance_1_3":{"message":"Estimación local · distancia geográfica × 1,3"},"ui_local_estimate_route_distance":{"message":"Estimación local · distancia del trayecto"},"ui_order_status":{"message":"Estado del pedido"},"ui_order_progress":{"message":"Progreso del pedido"},"ui_confirmed":{"message":"Confirmado"},"ui_preparing":{"message":"Preparando"},"ui_on_the_way":{"message":"En camino"},"ui_delivered":{"message":"Entregado"},"ui_delivery_completed":{"message":"Entrega finalizada"},"ui_heading_to_the_restaurant":{"message":"Hacia el restaurante"},"ui_at_the_restaurant":{"message":"En el restaurante"},"ui_delivering_your_order":{"message":"Llevando tu pedido"},"ui_courier":{"message":"Repartidor"},"ui_motorbike":{"message":"Moto"},"ui_bicycle":{"message":"Bicicleta"},"ui_car":{"message":"Coche"},"ui_delivery_code":{"message":"Código de entrega"},"ui_share_when_receiving_your_order":{"message":"Indícalo al recibir tu pedido"},"ui_refresh":{"message":"Actualizar"},"ui_view_order":{"message":"Ver pedido"},"ui_check_for_updates_now":{"message":"Consultar actualizaciones ahora"},"ui_waiting_for_ifood":{"message":"Esperando a iFood"},"ui_restaurant_logo":{"message":"Logo del restaurante"},"ui_courier_photo":{"message":"Foto del repartidor"},"ui_language":{"message":"Idioma"},"order_arrives":{"message":"Llega en ~$count$ min","placeholders":{"count":{"content":"$1"}}},"order_late":{"message":"$count$ min de retraso","placeholders":{"count":{"content":"$1"}}},"order_route_late":{"message":"$count$ min sobre la estimación","placeholders":{"count":{"content":"$1"}}},"order_by":{"message":"Hasta $time$","placeholders":{"time":{"content":"$1"}}},"order_waiting":{"message":"Esperando $items$","placeholders":{"items":{"content":"$1"}}},"order_route":{"message":"$distance$ km · $vehicle$ · salió a las $time$","placeholders":{"distance":{"content":"$1"},"vehicle":{"content":"$2"},"time":{"content":"$3"}}},"order_number":{"message":"Pedido $number$","placeholders":{"number":{"content":"$1"}}},"order_updated":{"message":"Evento $event$ · consulta $time$","placeholders":{"event":{"content":"$1"},"time":{"content":"$2"}}},"order_unavailable":{"message":"Falló la consulta ($reason$). Reintentando en breve.","placeholders":{"reason":{"content":"$1"}}},"pip_expand":{"message":"Ampliar seguimiento"},"pip_collapse":{"message":"Contraer seguimiento"},"language_pt":{"message":"Portugués (Brasil)"},"language_en":{"message":"Inglés"},"language_es":{"message":"Español"},"pip_status_order_created":{"message":"Pedido creado"},"pip_status_order_placed":{"message":"Pedido recibido"},"pip_status_order_confirmed":{"message":"Pedido confirmado"},"pip_status_the_restaurant_is_preparing_your_order":{"message":"Preparando pedido"},"pip_status_your_order_is_being_packed":{"message":"Preparando pedido"},"pip_status_courier_assigned":{"message":"Con repartidor"},"pip_status_courier_accepted_the_delivery":{"message":"Entrega aceptada"},"pip_status_courier_heading_to_the_restaurant":{"message":"Camino a la tienda"},"pip_status_courier_arrived_at_the_restaurant":{"message":"En la tienda"},"pip_status_order_ready_for_pickup":{"message":"Listo para recoger"},"pip_status_order_packed":{"message":"Pedido preparado"},"pip_status_courier_picked_up_your_order":{"message":"Pedido recogido"},"pip_status_order_out_for_delivery":{"message":"En reparto"},"pip_status_your_order_is_on_its_way":{"message":"En camino"},"pip_status_courier_arrived_at_your_address":{"message":"Ya llegó"},"pip_status_order_delivered":{"message":"Pedido completado"},"pip_status_order_completed":{"message":"Pedido completado"},"pip_status_order_canceled":{"message":"Pedido cancelado"},"pip_status_order_ready_courier_heading_to_the_store":{"message":"Listo para recoger"},"pip_status_checking_order_updates":{"message":"Consultando pedido"},"pip_status_waiting_for_an_order_update":{"message":"Esperando novedades"},"pip_eta_minutes_one":{"message":"~ $count$ minuto","placeholders":{"count":{"content":"$1"}}},"pip_checked_at":{"message":"Evento: $time$","placeholders":{"time":{"content":"$1"}}},"pip_route_arrival":{"message":"Llega en ~ $count$ minutos","placeholders":{"count":{"content":"$1"}}},"pip_route_arrival_one":{"message":"Llega en ~ $count$ minuto","placeholders":{"count":{"content":"$1"}}},"ui_ifood_requested_a_new_verification":{"message":"iFood pide verificación"},"ui_ifood_session_needs_renewal":{"message":"La sesión de iFood expiró"},"ui_ifood_updated_estimate":{"message":"Previsión actualizada por iFood"},"ui_courier_has_another_delivery":{"message":"Repartidor con otra entrega en la ruta"},"ui_route_taking_longer":{"message":"Trayecto más largo de lo estimado"},"ui_arriving_any_moment":{"message":"Llega en cualquier momento"},"ui_arriving_soon":{"message":"Llega pronto"},"order_on_route_for":{"message":"En camino hace $count$ min","placeholders":{"count":{"content":"$1"}}},"order_store_late":{"message":"Salió de la tienda $count$ min después de lo previsto","placeholders":{"count":{"content":"$1"}}}};
+module.exports = {"extensionName":{"message":"iFood PiP — Order Mini Window"},"extensionDescription":{"message":"Unofficial iFood order tracking in a compact floating window, with delivery status, route estimates and three interface languages."},"ui_order_created":{"message":"Order created"},"ui_order_placed":{"message":"Order placed"},"ui_order_confirmed":{"message":"Order confirmed"},"ui_the_restaurant_is_preparing_your_order":{"message":"Preparing your order"},"ui_your_order_is_being_packed":{"message":"Your order is being packed"},"ui_courier_assigned":{"message":"Courier assigned"},"ui_courier_accepted_the_delivery":{"message":"Courier accepted the delivery"},"ui_courier_heading_to_the_restaurant":{"message":"Courier heading to the restaurant"},"ui_courier_arrived_at_the_restaurant":{"message":"Courier arrived at the restaurant"},"ui_order_ready_for_pickup":{"message":"Order ready for pickup"},"ui_order_packed":{"message":"Order packed"},"ui_courier_picked_up_your_order":{"message":"Courier picked up your order"},"ui_order_out_for_delivery":{"message":"Order out for delivery"},"ui_your_order_is_on_its_way":{"message":"Your order is on its way"},"ui_courier_arrived_at_your_address":{"message":"Courier arrived at your address"},"ui_order_delivered":{"message":"Order delivered"},"ui_order_completed":{"message":"Order completed"},"ui_order_canceled":{"message":"Order canceled"},"ui_order_ready_courier_heading_to_the_store":{"message":"Order ready · courier heading to the store"},"ui_waiting_for_an_order_update":{"message":"Waiting for an order update"},"ui_checking_order_updates":{"message":"Checking order updates…"},"ui_ifood_order":{"message":"iFood order"},"ui_your_order_ifood_pip":{"message":"Your order · iFood PiP"},"ui_order_mini_window":{"message":"Order mini window"},"ui_close_mini_window":{"message":"Close mini window"},"ui_open_ifood_order_in_picture_in_picture":{"message":"Open iFood order in Picture-in-Picture"},"ui_your_browser_does_not_support_document_picture_in_picture_here":{"message":"Your browser does not support Document Picture-in-Picture here."},"ui_could_not_open_the_mini_window_click_the_button_again":{"message":"Could not open the mini window. Click the button again."},"ui_could_not_open_the_pip_window":{"message":"Could not open the PiP window."},"ui_unexpected_order_response_from_ifood":{"message":"Unexpected order response from iFood."},"ui_waiting_for_ifood_data_reload_the_page_if_needed":{"message":"Waiting for iFood data. Reload the page if needed."},"ui_could_not_refresh_waiting_for_ifood":{"message":"Could not refresh. Waiting for iFood."},"ui_refresh_paused_open_order":{"message":"Paused after 4 failures"},"ui_your_order_has_been_delivered":{"message":"Your order has been delivered."},"ui_completed":{"message":"Completed"},"ui_see_details_on_the_order_page":{"message":"See details on the order page."},"ui_closed":{"message":"Closed"},"ui_your_courier_is_here":{"message":"Your courier is here!"},"ui_get_ready_to_receive_your_order":{"message":"Get ready to receive your order."},"ui_courier_at_your_address":{"message":"Courier at your address"},"ui_order_delayed":{"message":"Order delayed"},"ui_delivery_window":{"message":"Delivery window"},"ui_delivery_window_tomorrow":{"message":"Delivery window · tomorrow"},"ui_tracking_your_order":{"message":"Tracking your order"},"ui_the_estimate_appears_when_ifood_provides_it":{"message":"The estimate appears when iFood provides it."},"ui_not_enough_data_for_an_estimate":{"message":"Not enough data for an estimate"},"ui_out_for_delivery":{"message":"Out for delivery"},"ui_store_to_address_distance":{"message":"store-to-address distance"},"ui_vehicle":{"message":"vehicle"},"ui_departure_time":{"message":"departure time"},"ui_not_enough_trip_data_for_an_estimate":{"message":"Not enough trip data for an estimate"},"ui_local_estimate_geographic_distance_1_3":{"message":"Local estimate · geographic distance × 1.3"},"ui_local_estimate_route_distance":{"message":"Local estimate · route distance"},"ui_order_progress":{"message":"Order progress"},"ui_confirmed":{"message":"Confirmed"},"ui_preparing":{"message":"Preparing"},"ui_on_the_way":{"message":"On the way"},"ui_delivered":{"message":"Delivered"},"ui_delivery_completed":{"message":"Delivery completed"},"ui_heading_to_the_restaurant":{"message":"Heading to the restaurant"},"ui_at_the_restaurant":{"message":"At the restaurant"},"ui_delivering_your_order":{"message":"Delivering your order"},"ui_motorbike":{"message":"Motorbike"},"ui_bicycle":{"message":"Bicycle"},"ui_car":{"message":"Car"},"ui_delivery_code":{"message":"Delivery code"},"ui_share_when_receiving_your_order":{"message":"Share when receiving your order"},"ui_view_order":{"message":"View order"},"ui_check_for_updates_now":{"message":"Check for updates now"},"ui_waiting_for_ifood":{"message":"Waiting for iFood"},"ui_restaurant_logo":{"message":"Restaurant logo"},"ui_courier_photo":{"message":"Courier photo"},"ui_language":{"message":"Language"},"order_arrives":{"message":"Arrives in ~$count$ min","placeholders":{"count":{"content":"$1"}}},"order_late":{"message":"$count$ min late","placeholders":{"count":{"content":"$1"}}},"order_by":{"message":"By $time$","placeholders":{"time":{"content":"$1"}}},"order_waiting":{"message":"Waiting for $items$","placeholders":{"items":{"content":"$1"}}},"order_route":{"message":"$distance$ km · $vehicle$ · left $time$","placeholders":{"distance":{"content":"$1"},"vehicle":{"content":"$2"},"time":{"content":"$3"}}},"order_unavailable":{"message":"Check failed ($reason$). Retrying shortly.","placeholders":{"reason":{"content":"$1"}}},"pip_expand":{"message":"Expand tracking"},"pip_collapse":{"message":"Collapse tracking"},"language_pt":{"message":"Portuguese (Brazil)"},"language_en":{"message":"English"},"language_es":{"message":"Spanish"},"pip_status_order_created":{"message":"Order placed"},"pip_status_order_placed":{"message":"Order received"},"pip_status_order_confirmed":{"message":"Order confirmed"},"pip_status_the_restaurant_is_preparing_your_order":{"message":"Preparing your order"},"pip_status_your_order_is_being_packed":{"message":"Packing your order"},"pip_status_courier_assigned":{"message":"Courier assigned"},"pip_status_courier_accepted_the_delivery":{"message":"Delivery accepted"},"pip_status_courier_heading_to_the_restaurant":{"message":"Heading to the store"},"pip_status_courier_arrived_at_the_restaurant":{"message":"Courier at the store"},"pip_status_order_ready_for_pickup":{"message":"Ready for pickup"},"pip_status_order_packed":{"message":"Order packed"},"pip_status_courier_picked_up_your_order":{"message":"Order picked up"},"pip_status_order_out_for_delivery":{"message":"Out for delivery"},"pip_status_your_order_is_on_its_way":{"message":"On the way"},"pip_status_courier_arrived_at_your_address":{"message":"Your courier is here"},"pip_status_order_delivered":{"message":"Order completed"},"pip_status_order_completed":{"message":"Order completed"},"pip_status_order_canceled":{"message":"Order cancelled"},"pip_status_order_ready_courier_heading_to_the_store":{"message":"Ready for pickup"},"pip_status_checking_order_updates":{"message":"Checking your order"},"pip_status_waiting_for_an_order_update":{"message":"Waiting for updates"},"ui_ifood_updated_estimate":{"message":"Estimate updated by iFood"},"ui_courier_has_another_delivery":{"message":"Courier has another drop-off on the way"},"ui_route_taking_longer":{"message":"Route taking longer than estimated"},"ui_arriving_any_moment":{"message":"Arriving any moment"},"ui_arriving_soon":{"message":"Arriving soon"},"order_on_route_for":{"message":"On the way for $count$ min","placeholders":{"count":{"content":"$1"}}},"order_store_late":{"message":"Left the store $count$ min after the window","placeholders":{"count":{"content":"$1"}}},"ui_updating":{"message":"Updating…"},"ui_tracking_finished":{"message":"Tracking finished"},"ui_updates_paused":{"message":"Updates paused"},"pip_updated_at":{"message":"Updated at $time$","placeholders":{"time":{"content":"$1"}}},"pip_last_event_at":{"message":"Last event at $time$","placeholders":{"time":{"content":"$1"}}},"pip_next_check_in":{"message":"next check in $count$ s","placeholders":{"count":{"content":"$1"}}},"pip_minutes_short":{"message":"~$count$ min","placeholders":{"count":{"content":"$1"}}},"pip_minutes":{"message":"$count$ min","placeholders":{"count":{"content":"$1"}}},"pip_late_by":{"message":"$count$ min late","placeholders":{"count":{"content":"$1"}}},"pip_caption_tomorrow":{"message":"expected · tomorrow"},"pip_caption_window":{"message":"expected"},"pip_caption_ifood":{"message":"iFood estimate"},"pip_caption_arrives_at":{"message":"arrives ~$time$","placeholders":{"time":{"content":"$1"}}},"pip_caption_other_delivery":{"message":"another drop-off first"},"pip_caption_longer_route":{"message":"longer route"},"pip_now":{"message":"now"},"pip_caption_arriving":{"message":"arriving"},"pip_caption_on_route":{"message":"on the way"},"pip_caption_late":{"message":"late"},"pip_caption_courier_here":{"message":"arrived"},"pip_caption_delivered":{"message":"delivered"},"pip_caption_no_estimate":{"message":"no estimate"},"ui_reconnecting_to_ifood":{"message":"Reconnecting to iFood…"},"ui_reload_the_order_page_to_continue":{"message":"Reload the order"},"ui_reload":{"message":"Reload"},"ui_reload_closes_the_mini_window":{"message":"Reloads the order page. The mini window closes; reopen it from the page button."},"ui_ifood_requested_a_new_verification":{"message":"iFood asks to verify"},"ui_ifood_session_needs_renewal":{"message":"iFood session expired"},"ui_reconnect":{"message":"Reconnect"},"ui_reconnect_hint":{"message":"Brings the order page forward so iFood can renew the session"},"ui_theme":{"message":"Theme"},"ui_theme_auto":{"message":"System"},"ui_theme_light":{"message":"Light"},"ui_theme_dark":{"message":"Dark"},"ui_settings":{"message":"Settings"},"pip_caption_estimated":{"message":"estimated arrival"},"pip_paused":{"message":"Paused"},"pip_finished":{"message":"Finished"}};
+},
+function(module,exports,require){
+module.exports = {"extensionName":{"message":"iFood PiP — Pedido en Miniventana"},"extensionDescription":{"message":"Sigue tu pedido de iFood en una ventana flotante compacta, con estado y previsión de entrega. Extensión independiente."},"ui_order_created":{"message":"Pedido creado"},"ui_order_placed":{"message":"Pedido realizado"},"ui_order_confirmed":{"message":"Pedido confirmado"},"ui_the_restaurant_is_preparing_your_order":{"message":"Preparando tu pedido"},"ui_your_order_is_being_packed":{"message":"Tu pedido se está preparando"},"ui_courier_assigned":{"message":"Repartidor asignado"},"ui_courier_accepted_the_delivery":{"message":"El repartidor aceptó la entrega"},"ui_courier_heading_to_the_restaurant":{"message":"El repartidor va al restaurante"},"ui_courier_arrived_at_the_restaurant":{"message":"El repartidor llegó al restaurante"},"ui_order_ready_for_pickup":{"message":"Pedido listo para recoger"},"ui_order_packed":{"message":"Preparación terminada"},"ui_courier_picked_up_your_order":{"message":"El repartidor recogió tu pedido"},"ui_order_out_for_delivery":{"message":"Pedido en reparto"},"ui_your_order_is_on_its_way":{"message":"Tu pedido está en camino"},"ui_courier_arrived_at_your_address":{"message":"El repartidor llegó a tu dirección"},"ui_order_delivered":{"message":"Pedido entregado"},"ui_order_completed":{"message":"Pedido completado"},"ui_order_canceled":{"message":"Pedido cancelado"},"ui_order_ready_courier_heading_to_the_store":{"message":"Pedido listo · repartidor hacia la tienda"},"ui_waiting_for_an_order_update":{"message":"Esperando actualización del pedido"},"ui_checking_order_updates":{"message":"Consultando el pedido…"},"ui_ifood_order":{"message":"Pedido iFood"},"ui_your_order_ifood_pip":{"message":"Tu pedido · iFood PiP"},"ui_order_mini_window":{"message":"Ventana del pedido"},"ui_close_mini_window":{"message":"Cerrar miniventana"},"ui_open_ifood_order_in_picture_in_picture":{"message":"Abrir pedido iFood en Picture-in-Picture"},"ui_your_browser_does_not_support_document_picture_in_picture_here":{"message":"Tu navegador no admite Document Picture-in-Picture aquí."},"ui_could_not_open_the_mini_window_click_the_button_again":{"message":"No se pudo abrir la ventana. Pulsa el botón otra vez."},"ui_could_not_open_the_pip_window":{"message":"No se pudo abrir la ventana PiP."},"ui_unexpected_order_response_from_ifood":{"message":"Respuesta inesperada de iFood."},"ui_waiting_for_ifood_data_reload_the_page_if_needed":{"message":"Esperando datos de iFood. Recarga la página si es necesario."},"ui_could_not_refresh_waiting_for_ifood":{"message":"No se pudo actualizar. Esperando a iFood."},"ui_refresh_paused_open_order":{"message":"En pausa tras 4 fallos"},"ui_your_order_has_been_delivered":{"message":"Tu pedido ha sido entregado."},"ui_completed":{"message":"Completado"},"ui_see_details_on_the_order_page":{"message":"Consulta los detalles en la página del pedido."},"ui_closed":{"message":"Finalizado"},"ui_your_courier_is_here":{"message":"¡Tu repartidor llegó!"},"ui_get_ready_to_receive_your_order":{"message":"Prepárate para recibir tu pedido."},"ui_courier_at_your_address":{"message":"Repartidor en tu dirección"},"ui_order_delayed":{"message":"Pedido retrasado"},"ui_delivery_window":{"message":"Horario de entrega"},"ui_delivery_window_tomorrow":{"message":"Horario de entrega · mañana"},"ui_tracking_your_order":{"message":"Siguiendo tu pedido"},"ui_the_estimate_appears_when_ifood_provides_it":{"message":"La previsión aparecerá cuando iFood la indique."},"ui_not_enough_data_for_an_estimate":{"message":"Faltan datos para estimar"},"ui_out_for_delivery":{"message":"En reparto"},"ui_store_to_address_distance":{"message":"distancia tienda → destino"},"ui_vehicle":{"message":"vehículo"},"ui_departure_time":{"message":"hora de salida"},"ui_not_enough_trip_data_for_an_estimate":{"message":"Faltan datos para estimar el trayecto"},"ui_local_estimate_geographic_distance_1_3":{"message":"Estimación local · distancia geográfica × 1,3"},"ui_local_estimate_route_distance":{"message":"Estimación local · distancia del trayecto"},"ui_order_progress":{"message":"Progreso del pedido"},"ui_confirmed":{"message":"Confirmado"},"ui_preparing":{"message":"Preparando"},"ui_on_the_way":{"message":"En camino"},"ui_delivered":{"message":"Entregado"},"ui_delivery_completed":{"message":"Entrega finalizada"},"ui_heading_to_the_restaurant":{"message":"Hacia el restaurante"},"ui_at_the_restaurant":{"message":"En el restaurante"},"ui_delivering_your_order":{"message":"Llevando tu pedido"},"ui_motorbike":{"message":"Moto"},"ui_bicycle":{"message":"Bicicleta"},"ui_car":{"message":"Coche"},"ui_delivery_code":{"message":"Código de entrega"},"ui_share_when_receiving_your_order":{"message":"Indícalo al recibir tu pedido"},"ui_view_order":{"message":"Ver pedido"},"ui_check_for_updates_now":{"message":"Consultar actualizaciones ahora"},"ui_waiting_for_ifood":{"message":"Esperando a iFood"},"ui_restaurant_logo":{"message":"Logo del restaurante"},"ui_courier_photo":{"message":"Foto del repartidor"},"ui_language":{"message":"Idioma"},"order_arrives":{"message":"Llega en ~$count$ min","placeholders":{"count":{"content":"$1"}}},"order_late":{"message":"$count$ min de retraso","placeholders":{"count":{"content":"$1"}}},"order_by":{"message":"Hasta $time$","placeholders":{"time":{"content":"$1"}}},"order_waiting":{"message":"Esperando $items$","placeholders":{"items":{"content":"$1"}}},"order_route":{"message":"$distance$ km · $vehicle$ · salió a las $time$","placeholders":{"distance":{"content":"$1"},"vehicle":{"content":"$2"},"time":{"content":"$3"}}},"order_unavailable":{"message":"Falló la consulta ($reason$). Reintentando en breve.","placeholders":{"reason":{"content":"$1"}}},"pip_expand":{"message":"Ampliar seguimiento"},"pip_collapse":{"message":"Contraer seguimiento"},"language_pt":{"message":"Portugués (Brasil)"},"language_en":{"message":"Inglés"},"language_es":{"message":"Español"},"pip_status_order_created":{"message":"Pedido creado"},"pip_status_order_placed":{"message":"Pedido recibido"},"pip_status_order_confirmed":{"message":"Pedido confirmado"},"pip_status_the_restaurant_is_preparing_your_order":{"message":"Preparando pedido"},"pip_status_your_order_is_being_packed":{"message":"Preparando pedido"},"pip_status_courier_assigned":{"message":"Con repartidor"},"pip_status_courier_accepted_the_delivery":{"message":"Entrega aceptada"},"pip_status_courier_heading_to_the_restaurant":{"message":"Camino a la tienda"},"pip_status_courier_arrived_at_the_restaurant":{"message":"En la tienda"},"pip_status_order_ready_for_pickup":{"message":"Listo para recoger"},"pip_status_order_packed":{"message":"Pedido preparado"},"pip_status_courier_picked_up_your_order":{"message":"Pedido recogido"},"pip_status_order_out_for_delivery":{"message":"En reparto"},"pip_status_your_order_is_on_its_way":{"message":"En camino"},"pip_status_courier_arrived_at_your_address":{"message":"Ya llegó"},"pip_status_order_delivered":{"message":"Pedido completado"},"pip_status_order_completed":{"message":"Pedido completado"},"pip_status_order_canceled":{"message":"Pedido cancelado"},"pip_status_order_ready_courier_heading_to_the_store":{"message":"Listo para recoger"},"pip_status_checking_order_updates":{"message":"Consultando pedido"},"pip_status_waiting_for_an_order_update":{"message":"Esperando novedades"},"ui_ifood_updated_estimate":{"message":"Previsión actualizada por iFood"},"ui_courier_has_another_delivery":{"message":"Repartidor con otra entrega en la ruta"},"ui_route_taking_longer":{"message":"Trayecto más largo de lo estimado"},"ui_arriving_any_moment":{"message":"Llega en cualquier momento"},"ui_arriving_soon":{"message":"Llega pronto"},"order_on_route_for":{"message":"En camino hace $count$ min","placeholders":{"count":{"content":"$1"}}},"order_store_late":{"message":"Salió de la tienda $count$ min después de lo previsto","placeholders":{"count":{"content":"$1"}}},"ui_updating":{"message":"Actualizando…"},"ui_tracking_finished":{"message":"Seguimiento finalizado"},"ui_updates_paused":{"message":"Actualizaciones en pausa"},"pip_updated_at":{"message":"Actualizado a las $time$","placeholders":{"time":{"content":"$1"}}},"pip_last_event_at":{"message":"Último evento a las $time$","placeholders":{"time":{"content":"$1"}}},"pip_next_check_in":{"message":"próxima consulta en $count$ s","placeholders":{"count":{"content":"$1"}}},"pip_minutes_short":{"message":"~$count$ min","placeholders":{"count":{"content":"$1"}}},"pip_minutes":{"message":"$count$ min","placeholders":{"count":{"content":"$1"}}},"pip_late_by":{"message":"$count$ min de retraso","placeholders":{"count":{"content":"$1"}}},"pip_caption_tomorrow":{"message":"previsión · mañana"},"pip_caption_window":{"message":"previsión"},"pip_caption_ifood":{"message":"previsión de iFood"},"pip_caption_arrives_at":{"message":"llega ~$time$","placeholders":{"time":{"content":"$1"}}},"pip_caption_other_delivery":{"message":"otra entrega antes"},"pip_caption_longer_route":{"message":"trayecto más largo"},"pip_now":{"message":"ahora"},"pip_caption_arriving":{"message":"llegando"},"pip_caption_on_route":{"message":"en camino"},"pip_caption_late":{"message":"de retraso"},"pip_caption_courier_here":{"message":"llegó"},"pip_caption_delivered":{"message":"entregado"},"pip_caption_no_estimate":{"message":"sin previsión"},"ui_reconnecting_to_ifood":{"message":"Reconectando con iFood…"},"ui_reload_the_order_page_to_continue":{"message":"Recarga el pedido"},"ui_reload":{"message":"Recargar"},"ui_reload_closes_the_mini_window":{"message":"Recarga la página del pedido. La miniventana se cierra; vuelve a abrirla con el botón de la página."},"ui_ifood_requested_a_new_verification":{"message":"iFood pide verificación"},"ui_ifood_session_needs_renewal":{"message":"La sesión de iFood expiró"},"ui_reconnect":{"message":"Reconectar"},"ui_reconnect_hint":{"message":"Trae la página del pedido al frente para que iFood renueve la sesión"},"ui_theme":{"message":"Tema"},"ui_theme_auto":{"message":"Sistema"},"ui_theme_light":{"message":"Claro"},"ui_theme_dark":{"message":"Oscuro"},"ui_settings":{"message":"Ajustes"},"pip_caption_estimated":{"message":"llegada estimada"},"pip_paused":{"message":"En pausa"},"pip_finished":{"message":"Finalizado"}};
 },
 function(module,exports,require){
 const {cleanStore,safeImage,finiteDistance,readPageStatus,readOtherDelivery} = require(1);
@@ -521,7 +618,7 @@ module.exports = function createPageReader(state) {
 },
 function(module,exports,require){
 const {extractDetails,summarizeEvents} = require(1);
-const {KINDS,classifyResponse} = require(10);
+const {KINDS,classifyResponse} = require(5);
 module.exports = function createTraffic(context) {
   const {state,getOrderId,renderPip,queueNextPoll} = context;
   function installTrafficObservation() {
@@ -672,85 +769,8 @@ module.exports = function createTraffic(context) {
 
 },
 function(module,exports,require){
-// Classifies replayed responses and coordinates a user-initiated reconnection.
-//
-// Long orders can outlive the page's Cloudflare clearance or iFood session
-// while the order tab is hidden. Repeating a request that was refused does not
-// renew anything and, to bot protection, looks like unattended automation.
-// Those refusals therefore pause polling at once and offer "Reconnect": the
-// person brings the order page forward and the site renews its own session.
-// The extension never solves, bypasses or simulates a verification.
-
-const KINDS = Object.freeze({ok:'ok', challenge:'challenge', auth:'auth', rate:'rate', server:'server', http:'http', invalid:'invalid', network:'network', waiting:'waiting'});
-
-function header(response, name) {
-  try { return response?.headers?.get?.(name) || ''; } catch { return ''; }
-}
-
-function classifyResponse(response) {
-  if (!response) return KINDS.network;
-  // Documented Cloudflare marker for any challenge page served to fetch/XHR.
-  if (header(response,'cf-mitigated').toLowerCase() === 'challenge') return KINDS.challenge;
-  const html = /text\/html/i.test(header(response,'content-type'));
-  if (response.ok) return html ? KINDS.challenge : KINDS.ok;
-  if (response.status === 401 || response.status === 403) return html ? KINDS.challenge : KINDS.auth;
-  if (response.status === 429) return KINDS.rate;
-  if (response.status >= 500) return KINDS.server;
-  return KINDS.http;
-}
-
-const isSessionIssue = kind => kind === KINDS.challenge || kind === KINDS.auth;
-
-function sessionMessage(kind) {
-  return kind === KINDS.challenge ? 'ui_ifood_requested_a_new_verification' : 'ui_ifood_session_needs_renewal';
-}
-
-function createReconnect({state, renderPip, queueNextPoll, refreshCaptured, getOrderId, focusOrderPage, reloadOrderPage, WAIT = 20000, PROBE_AFTER = 4000}) {
-  async function reconnect() {
-    const pip = state.pip;
-    if (!pip || pip.closed || state.reconnecting) return;
-    const orderId = getOrderId();
-    if (!orderId) return;
-    // Called from the click: focusing the order tab needs this user gesture.
-    try { focusOrderPage(); } catch { /* The browser may refuse focus. */ }
-    state.reconnecting = {startedAt: Date.now()};
-    renderPip();
-    const sleep = ms => new Promise(resolve => pip.setTimeout(resolve, ms));
-    const resolved = () => !state.session && state.pollFailures < 4;
-    let probed = false;
-    try {
-      for (let waited = 0; waited < WAIT && !resolved(); waited += 500) {
-        await sleep(500);
-        if (state.pip !== pip || pip.closed || getOrderId() !== orderId) return;
-        if (!probed && waited >= PROBE_AFTER && !resolved()) {
-          // A single check: the visible page may already have renewed cookies.
-          probed = true;
-          try {
-            const result = await refreshCaptured(orderId);
-            if (result.ok) { state.session = null; state.pollFailures = 0; state.snapshot.issue = ''; }
-          } catch { /* Keep waiting for the page itself. */ }
-        }
-      }
-      if (resolved()) {
-        state.snapshot.issue = '';
-        queueNextPoll();
-      } else {
-        // The page did not recover on its own: only a reload renews it.
-        state.session = {...(state.session || {kind:KINDS.http}), needsReload:true};
-      }
-    } finally {
-      if (state.pip === pip) { state.reconnecting = null; renderPip(); }
-    }
-  }
-  return {reconnect, reloadOrderPage};
-}
-
-module.exports = {KINDS, classifyResponse, isSessionIssue, sessionMessage, createReconnect};
-
-},
-function(module,exports,require){
 const {message} = require(3);
-const {KINDS,isSessionIssue,sessionMessage} = require(10);
+const {KINDS,isSessionIssue,sessionMessage} = require(5);
 const MAX_FAILURES = 4;
 module.exports = function createPolling(context) {
   const {state,getOrderId,renderPip,refreshCaptured,POLL_INTERVAL} = context;
@@ -834,223 +854,466 @@ module.exports = function createPolling(context) {
 
 },
 function(module,exports,require){
-const {safeImage,finiteDistance} = require(1);
+const {safeImage,displaySnapshot} = require(1);
+const {present} = require(13);
+const {icon,IFOOD_MARK} = require(17);
+
+// Fixed compact frame: Chromium only resizes a PiP during a user gesture, so
+// the compact layout is designed to absorb every later event at this size.
+const COMPACT = Object.freeze({width:340, height:98});
+const FULL = Object.freeze({width:360, minHeight:180});
+// Progressive disclosure when content outgrows the window (lowest value first).
+const FIT_LEVELS = 5;
+
 module.exports = function createView(context) {
-  const {state,tx,format,readOptionalPageInfo,estimateArrival,changeLanguage,pollEvents,toggleMode} = context;
-  const {displaySnapshot} = require(1);
-  const {message} = require(3);
-  const visibility = require(13);
-  const compactStatus = require(14);
-  const compactContent = require(15);
-  const statusText = data => tx(state.mode==='compact' ? compactStatus(data.label) : data.label);
-  const compactHeight = () => 142;
-  function deliveryWindow(data,extras,eta) {
-    return visibility(data).order && !['delivered','cancelled'].includes(data.stage) && !eta.preDispatch
-      ? require(15).estimate({},extras).window || '' : '';
+  const {state,tx,format,readOptionalPageInfo,estimateArrival,actions} = context;
+
+  function model() {
+    const extras = readOptionalPageInfo(), data = displaySnapshot(state.snapshot, extras);
+    const eta = estimateArrival(data, extras);
+    return present({data, extras, eta, state, t:tx, format});
   }
-  function fullHeight(snapshot=state.snapshot) {
-    const extras=readOptionalPageInfo(),data=displaySnapshot(snapshot,extras),allowed=visibility(data);
-    const courier=allowed.courier && Boolean(data.driver || state.orderDetails.driver);
-    const code=allowed.deliveryCode && Boolean(data.code || extras.code);
-    const eta=estimateArrival(data,extras);
-    return Math.max(280,244 + (courier?40:0) + (code?54:0) + (data.issue?40:0));
-  }
-  const ICONS = {
-    expand: '<path d="M14 4h6v6M20 4l-7 7M10 20H4v-6m0 6 7-7"/>',
-    collapse: '<path d="M20 4l-7 7m0-6v6h6M4 20l7-7m-6 0h6v6"/>',
-    store: '<path d="M3 10h18l-2-6H5l-2 6Zm1 0v10h16V10M9 20v-6h6v6M3 10c0 3 4 3 4 0 0 3 5 3 5 0 0 3 5 3 5 0 0 3 4 3 4 0"/>',
-    bike: '<circle cx="5" cy="17" r="3"/><circle cx="19" cy="17" r="3"/><path d="m5 17 5-9 5 9H5m9-13h3l2 10M8 5h4"/>',
-    driver: '<circle cx="12" cy="8" r="3.5"/><path d="M5 21v-2a7 7 0 0 1 14 0v2M9 16l3 3 3-3"/>',
-    bag: '<path d="M5 7h14l1 14H4L5 7Zm4 0V5a3 3 0 0 1 6 0v2"/>',
-    home: '<path d="m3 11 9-8 9 8M5 10v11h14V10M9 21v-7h6v7"/>',
-    check: '<path d="m5 12 4 4L19 6"/>',
-    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
-    refresh: '<path d="M20 7v5h-5M4 17v-5h5M6 7a7 7 0 0 1 12-1l2 6M4 12l2 6a7 7 0 0 0 12-1"/>',
-    arrow: '<path d="M7 17 17 7H7m10 0v10"/>',
-    key: '<circle cx="7.5" cy="8.5" r="4.5"/><circle cx="7" cy="8" r=".75"/><path d="m11 12 8 8h3v-3l-2-2h-3v-3h-3"/>',
-    pin:'<path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2.5"/>'
-  };
-  function icon(name) { return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ICONS.bag}</svg>`; }
 
   function buildPipDocument(win) {
     const doc = win.document;
     doc.title = tx("ui_your_order_ifood_pip");
+    const meta = doc.createElement('meta');
+    meta.name = 'color-scheme'; meta.content = 'light dark';
     const style = doc.createElement('style');
-    style.textContent = require(16);
-    doc.head.append(style);
-    doc.body.innerHTML = `<main class="shell">
-      <button class="mode-toggle" id="toggle-mode" type="button"></button>
-      <section class="merchant"><div class="avatar" id="store-avatar">${icon('store')}</div><div><strong id="restaurant">${tx("ui_ifood_order")}</strong><div class="micro" id="order-number">${tx("ui_live_order_tracking")}</div></div><svg class="ifood-mark" role="img" aria-label="iFood" viewBox="0 0 24 24" fill="currentColor"><title>iFood</title><path d="M8.428 1.67c-4.65 0-7.184 4.149-7.184 6.998 0 2.294 2.2 3.299 4.25 3.299l-.006-.006c4.244 0 7.184-3.854 7.184-6.998 0-2.29-2.175-3.293-4.244-3.293zm11.328 0c-4.65 0-7.184 4.149-7.184 6.998 0 2.294 2.2 3.299 4.25 3.299l-.006-.006C21.061 11.96 24 8.107 24 4.963c0-2.29-2.18-3.293-4.244-3.293zM14.172 14.52l2.435 1.834c-2.17 2.07-6.124 3.525-9.353 3.17A8.913 8.913 0 01.23 14.541H0a9.598 9.598 0 008.828 7.758c3.814.24 7.323-.905 9.947-3.13l-.004.007 1.08 2.988 1.555-7.623-7.234-.02Z"/></svg></section>
-      <section class="hero" aria-label="${tx("ui_delivery_window")}"><span class="eta-clock">${icon('clock')}</span><div class="eta" id="eta">${tx("ui_tracking_your_order")}</div><div class="eta-detail" id="eta-detail"></div></section>
-      <section class="journey" aria-label="${tx("ui_order_status")}"><div class="status-head"><div class="status-symbol" id="status-symbol">${icon('bag')}</div><div><h1 id="status" role="status" aria-live="polite"></h1></div><div class="delivery-window" id="delivery-window" hidden><strong id="delivery-window-value"></strong></div></div>
-        <div class="segments" role="progressbar" aria-label="${tx("ui_order_progress")}" aria-valuemin="0" aria-valuemax="4" id="progress">${[0,1,2,3].map(n=>`<div class="segment" id="segment-${n}"></div>`).join('')}</div>
-        <div class="steps">${["ui_confirmed","ui_preparing","ui_on_the_way","ui_delivered"].map((s,n)=>`<span id="step-${n}" class="step"><span class="step-icon">${icon(['check','bag','bike','home'][n])}</span><span data-i18n="${s}">${tx(s)}</span></span>`).join('')}</div>
-      </section>
-      <section class="driver" id="driver-card" hidden><div class="avatar" id="driver-avatar"></div><div><strong id="driver-name"></strong><div class="micro" id="driver-state"></div></div><span class="vehicle">${icon('bike')}<span id="vehicle"></span></span></section>
-      <section class="code" id="code-card" hidden><div><div class="code-label">${icon('key')} <span data-i18n="ui_delivery_code">${tx("ui_delivery_code")}</span></div><small data-i18n="ui_share_when_receiving_your_order">${tx("ui_share_when_receiving_your_order")}</small></div><div class="digits" id="code"></div></section>
-      <section class="compact-distance" id="compact-distance" hidden>${icon('pin')}<span id="compact-distance-value"></span></section>
-      <div class="notice" id="note" role="status" hidden></div>
-      <footer class="footer"><div class="footer-meta"><select class="language" id="language" aria-label="${tx("ui_language")}"><option value="en" data-language="language_en">EN</option><option value="pt" data-language="language_pt">PT</option><option value="es" data-language="language_es">ES</option></select><span class="updated" id="updated"></span></div><div class="actions"><button class="action" id="refresh" type="button" title="${tx("ui_check_for_updates_now")}">${icon('refresh')} <span data-i18n="ui_refresh">${tx("ui_refresh")}</span></button><button class="action" id="back" type="button"><span data-i18n="ui_view_order">${tx("ui_view_order")}</span> ${icon('arrow')}</button></div></footer>
+    style.textContent = require(18).css + require(19);
+    doc.head.append(meta, style);
+    doc.body.innerHTML = `<main class="pip" id="app">
+      <div class="badge" id="badge"><span class="badge-icon" id="status-symbol"></span><span class="avatar store-avatar" id="store-avatar"></span></div>
+      <div class="headline"><h1 class="status" id="status" role="status" aria-live="polite"></h1><p class="identity"><span class="store" id="restaurant"></span><span class="number" id="order-number"></span></p><p class="headline-note" id="headline-note" aria-live="polite">${icon('alert')}<span id="headline-note-text"></span></p></div>
+      <div class="eta" id="eta-box"><strong id="eta"></strong><small id="eta-caption"></small></div>
+      <div class="detail" id="detail"><span class="detail-text" id="eta-detail"></span><span class="tags" id="tags"></span></div>
+      <div class="segments" id="progress" role="progressbar" aria-valuemin="0" aria-valuemax="4">${[0,1,2,3].map(n=>`<i class="segment" id="segment-${n}"></i>`).join('')}</div>
+      <ol class="steps" id="steps">${[0,1,2,3].map(n=>`<li class="step" id="step-${n}"><span class="step-label"></span><time class="step-time"></time></li>`).join('')}</ol>
+      <section class="courier" id="driver-card" hidden><span class="avatar courier-avatar" id="driver-avatar"></span><span class="vehicle-badge" id="vehicle-badge"></span><span class="courier-text"><strong id="driver-name"></strong><small id="driver-state"></small></span><span class="courier-facts"><span class="fact" id="vehicle-fact"><span class="fact-icon" id="vehicle-icon"></span><span id="vehicle"></span></span><span class="fact" id="distance-fact">${icon('pin','fact-icon')}<span id="distance"></span></span></span></section>
+      <section class="code" id="code-card" hidden><span class="code-label">${icon('key')}<span><b data-i18n="ui_delivery_code"></b><small data-i18n="ui_share_when_receiving_your_order"></small></span></span><span class="digits" id="code"></span></section>
+      <div class="notice" id="note" hidden><span class="notice-icon">${icon('alert')}</span><span class="notice-text" id="note-text"></span><button class="notice-action" id="note-action" type="button" hidden></button></div>
+      <footer class="bar footer"><p class="meta" id="meta"><i class="live-dot" aria-hidden="true"></i><span id="updated"></span></p>
+      <nav class="actions" id="actions">
+        <button class="icon-btn" id="settings" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="settings-panel">${icon('settings')}</button>
+        <button class="icon-btn ring-btn" id="refresh" type="button"><svg class="ring" viewBox="0 0 28 28" aria-hidden="true"><circle class="ring-fill" cx="14" cy="14" r="12" pathLength="100"/></svg>${icon('refresh','refresh-icon')}</button>
+        <button class="icon-btn brand-btn" id="back" type="button">${IFOOD_MARK}</button>
+        <button class="icon-btn" id="toggle-mode" type="button"></button>
+      </nav></footer>
+      <div class="popover" id="settings-panel" role="dialog" hidden>
+        <div class="setting"><span class="setting-label" data-i18n="ui_language"></span><div class="segmented" role="radiogroup">${['pt','en','es'].map(l=>`<button type="button" role="radio" data-language="${l}">${l.toUpperCase()}</button>`).join('')}</div></div>
+        <div class="setting"><span class="setting-label" data-i18n="ui_theme"></span><div class="segmented" role="radiogroup">${['auto','light','dark'].map(v=>`<button type="button" role="radio" data-theme-option="${v}" data-i18n="ui_theme_${v}"></button>`).join('')}</div></div>
+      </div>
     </main>`;
-    doc.getElementById('toggle-mode').addEventListener('click', toggleMode);
-    doc.getElementById('back').addEventListener('click', () => window.focus());
-    doc.getElementById('refresh').addEventListener('click', () => pollEvents(true));
-    doc.getElementById('language').value=state.language;
-    doc.getElementById('language').addEventListener('change',event=>changeLanguage(event.target.value));
+    const $ = id => doc.getElementById(id);
+    $('toggle-mode').addEventListener('click', actions.toggleMode);
+    $('back').addEventListener('click', actions.focusOrder);
+    $('refresh').addEventListener('click', () => actions.pollEvents(true));
+    $('note-action').addEventListener('click', event => {
+      const action = event.currentTarget.dataset.action;
+      if (action === 'reload') actions.reloadOrder(); else actions.reconnect();
+    });
+    $('settings').addEventListener('click', event => { event.stopPropagation(); togglePopover(doc); });
+    doc.querySelectorAll('[data-language]').forEach(button => button.addEventListener('click', () => actions.changeLanguage(button.dataset.language)));
+    doc.querySelectorAll('[data-theme-option]').forEach(button => button.addEventListener('click', () => actions.changeTheme(button.dataset.themeOption)));
+    doc.addEventListener('click', event => {
+      const panel = $('settings-panel');
+      if (!panel.hidden && !panel.contains(event.target)) togglePopover(doc, false);
+    });
+    doc.addEventListener('keydown', event => { if (event.key === 'Escape') togglePopover(doc, false); });
+    // A click is the only moment Chromium accepts resizeTo(). If later events
+    // made the expanded window too short, the next click restores its fit.
+    // Bubbling phase: the clicked control acts before the resize.
+    doc.addEventListener('click', event => {
+      if (event.target.closest?.('#toggle-mode')) return; // toggleMode sizes the window itself
+      if (state.mode === 'full' && doc.body.classList.contains('constrained')) actions.fitWindow();
+    });
   }
 
-  function setAvatar(doc, id, url, fallbackIcon) {
+  function togglePopover(doc, force) {
+    const panel = doc.getElementById('settings-panel'), button = doc.getElementById('settings');
+    const open = force ?? panel.hidden;
+    if (open && state.mode !== 'full') return;
+    panel.hidden = !open;
+    button.setAttribute('aria-expanded', String(open));
+    if (open) panel.querySelector('[aria-checked="true"]')?.focus({preventScroll:true});
+  }
+
+  function setAvatar(doc, id, url, fallbackIcon, alt) {
     const el = doc.getElementById(id), safe = safeImage(url);
-    const alt=tx(id === 'store-avatar' ? "ui_restaurant_logo" : "ui_courier_photo");
     el.setAttribute('role','img');
     el.setAttribute('aria-label',alt);
-    if (el.querySelector('img')) el.querySelector('img').alt=alt;
-    if (el.dataset.source === safe) return;
+    el.querySelector('img')?.setAttribute('alt',alt);
+    if (el.dataset.source === safe && el.childElementCount) return;
     el.dataset.source = safe;
     el.innerHTML = icon(fallbackIcon);
+    // The local SVG stays until a real HTTPS image has fully loaded.
     if (safe) {
       const img = doc.createElement('img');
       img.alt = alt;
       img.referrerPolicy = 'no-referrer';
-      img.addEventListener('load', () => {
-        if (el.dataset.source === safe) el.replaceChildren(img);
-      }, {once:true});
+      img.decoding = 'async';
+      img.addEventListener('load', () => { if (el.dataset.source === safe) el.replaceChildren(img); }, {once:true});
       img.src = safe;
     }
   }
 
-  function renderPip() {
-    if (!state.pip || state.pip.closed) return;
-    const extras = readOptionalPageInfo(), data = displaySnapshot(state.snapshot, extras), eta = estimateArrival(data, extras);
-    const signature = JSON.stringify({data, extras, eta, details:state.orderDetails, orderId:state.activeOrderId, busy:state.pollInFlight, failures:state.pollFailures, completed:state.pollCompleted, language:state.language, mode:state.mode,height:state.pip.innerHeight,width:state.pip.innerWidth});
-    if (signature === state.previousSignature) return;
-    state.previousSignature = signature;
-    const doc = state.pip.document;
-    doc.documentElement.lang=({en:'en',pt:'pt-BR',es:'es'})[state.language];
-    doc.title=tx("ui_your_order_ifood_pip");
-    doc.querySelectorAll('[data-i18n]').forEach(el=>{el.textContent=tx(el.dataset.i18n)});
-    doc.getElementById('language').value=state.language;
-    doc.getElementById('language').title=tx("ui_language");
-    doc.getElementById('language').setAttribute('aria-label',tx("ui_language"));
-    doc.querySelector('.hero').setAttribute('aria-label',tx("ui_delivery_window"));
-    doc.querySelector('.journey').setAttribute('aria-label',tx("ui_order_status"));
-    doc.getElementById('progress').setAttribute('aria-label',tx("ui_order_progress"));
-    const set = (id,text) => { const el = doc.getElementById(id); if (el && el.textContent !== text) el.textContent = text; };
-    const terminal = ['delivered','cancelled'].includes(data.stage);
-    const permitted = visibility(data);
-    doc.body.dataset.mode = state.mode;
-    const brand=doc.querySelector('.ifood-mark'),modeButton=doc.getElementById('toggle-mode');
-    const vehicle=doc.querySelector('.vehicle');
-    if(state.mode==='compact') {doc.querySelector('.footer').append(brand,modeButton);doc.querySelector('.shell').append(vehicle)}
-    else {doc.querySelector('.merchant').append(brand);doc.querySelector('.shell').prepend(modeButton);doc.getElementById('driver-card').append(vehicle)}
-    doc.body.classList.toggle('constrained',state.mode==='full' && state.pip.innerHeight<fullHeight()-4);
-    const toggle = doc.getElementById('toggle-mode');
-    const controlLabel = tx(state.mode === 'compact' ? 'pip_expand' : 'pip_collapse');
-    toggle.title = controlLabel; toggle.setAttribute('aria-label',controlLabel);
-    toggle.setAttribute('aria-expanded',String(state.mode === 'full'));
-    toggle.innerHTML = icon(state.mode === 'compact' ? 'expand' : 'collapse');
-    doc.querySelectorAll('[data-language]').forEach(el => {el.title=tx(el.dataset.language)});
-    if (doc.body.dataset.stage !== data.stage) {
-      doc.body.dataset.stage = data.stage;
+  function setText(el, text, animate) {
+    if (el.textContent === text) return false;
+    el.textContent = text;
+    if (animate && el.isConnected) {
+      el.classList.remove('swap');
+      void el.offsetWidth; // Restart the CSS animation.
+      el.classList.add('swap');
     }
-    const index = ({ loading:0, unknown:0, received:0, preparing:1, driver:1, atStore:1, shipping:2, arriving:2, delivered:4, cancelled:0 })[data.stage] ?? 0;
-    const progressStarted=index>0 || data.confirmed===true;
-    doc.body.classList.toggle('terminal',terminal);
-    doc.body.classList.toggle('late',Boolean(eta.late));
-    doc.body.classList.toggle('pre-dispatch',Boolean(eta.preDispatch));
-    const issue=terminal ? '' : state.pollFailures>=4 ? 'ui_refresh_paused_open_order' : data.issue;
-    doc.body.classList.toggle('has-issue',Boolean(issue));
-    doc.body.classList.toggle('cancelled',data.stage === 'cancelled');
-    const store=permitted.order ? extras.store : '';
-    set('restaurant',store || tx("ui_ifood_order"));
-    doc.getElementById('restaurant').title=store || tx("ui_ifood_order");
-    set('order-number',permitted.order ? tx(message('order_number',{number:extras.number ? '#'+extras.number : '· '+(state.activeOrderId?.slice(0,8) || '—')})) : '');
-    setAvatar(doc,'store-avatar',permitted.order ? extras.storePhoto : '','store');
-    set('eta',tx(eta.title)); set('eta-detail',eta.preDispatch || eta.title?.key==='order_arrives' ? tx(eta.detail) : '');
-    const merchantWindow=deliveryWindow(data,extras,eta);
-    doc.getElementById('delivery-window').hidden=state.mode!=='full' || !merchantWindow;
-    set('delivery-window-value',merchantWindow);
-    doc.getElementById('delivery-window').setAttribute('aria-label',tx(/amanh[aã]/i.test(extras.eta || '')?'ui_delivery_window_tomorrow':'ui_delivery_window')+': '+merchantWindow);
-    set('status',statusText(data));
-    // Compact mode preserves the actual status and progress. Its optional
-    // ETA rail only appears when there is useful, non-redundant information.
-    const arrivalCode = permitted.deliveryCode && (data.code || extras.code);
-    const usefulEta=Boolean(eta.preDispatch || eta.title?.key === 'order_arrives' || eta.late);
-    const hasCompactEta = Boolean(usefulEta || arrivalCode);
-    doc.body.classList.toggle('compact-estimate',usefulEta);
-    doc.body.classList.toggle('compact-has-eta',hasCompactEta);
-    doc.body.classList.toggle('compact-terminal',terminal);
-    doc.body.classList.remove('compact-route');
-    doc.getElementById('eta-detail').hidden = false;
-    if (state.mode === 'compact') {
-      const compactEta=!permitted.order || terminal || data.stage==='arriving' ? {} : compactContent.estimate(eta,extras);
-      set('eta',compactEta.minutes ? tx(message('pip_eta_minutes',{count:compactEta.minutes})) : compactEta.window || '');
-      doc.body.classList.toggle('compact-estimate',Boolean(compactEta.minutes || compactEta.window));
-      if(data.stage==='shipping') {
-        if(compactEta.minutes) {
-          set('status',tx(message('pip_route_arrival',{count:compactEta.minutes})));
-          doc.body.classList.add('compact-route');
-        } else set('status',tx(compactStatus('ui_order_out_for_delivery')));
-      }
-      set('eta-detail',tx(eta.preDispatch ? eta.detail : 'pip_estimated_arrival'));
-    }
-    doc.getElementById('status-symbol').innerHTML = data.stage === 'cancelled' ? '<span aria-hidden="true">×</span>' : icon(terminal ? 'check' : ['shipping','arriving','driver'].includes(data.stage) ? 'bike' : 'bag');
-    for (let n=0;n<4;n++) {
-      doc.getElementById(`segment-${n}`).className = `segment${n<index ? ' done' : n===index && !terminal && progressStarted ? ' active' : ''}`;
-      doc.getElementById(`step-${n}`).className = 'step ' + (n<index ? 'done' : n===index && !terminal && progressStarted ? 'current' : '');
-      doc.getElementById(`step-${n}`).setAttribute('aria-label',tx(['ui_confirmed','ui_preparing','ui_on_the_way','ui_delivered'][n]));
-      doc.getElementById(`step-${n}`).title=tx(['ui_confirmed','ui_preparing','ui_on_the_way','ui_delivered'][n]);
-    }
-    const progress = doc.getElementById('progress');
-    progress.setAttribute('aria-valuenow',String(index)); progress.setAttribute('aria-valuetext',statusText(data));
-    const driver = permitted.courier ? data.driver || state.orderDetails.driver : '';
-    vehicle.hidden=state.mode==='compact' && !driver;
-    doc.body.classList.toggle('compact-has-driver',Boolean(driver));
-    doc.getElementById('driver-card').hidden = !driver;
-    const driverStage = data.driverPhase || data.stage;
-    set('driver-name',driver || ''); set('driver-state',tx(terminal ? "ui_delivery_completed" : data.driverLabel || (driverStage==='driver' ? "ui_heading_to_the_restaurant" : driverStage==='atStore' ? "ui_at_the_restaurant" : ['shipping','arriving'].includes(data.stage) ? "ui_delivering_your_order" : "ui_courier_assigned")));
-    const modal=permitted.courier ? data.modal || state.orderDetails.modal || '' : '';
-    set('vehicle',modal ? tx(modal) : state.mode==='full'?tx('ui_courier'):'');
-    vehicle.hidden=state.mode==='compact' && (!driver || !modal);
-    const meters=[data.routeDistanceMeters,state.orderDetails.routeDistanceMeters,extras.routeDistanceMeters].map(finiteDistance).find(value=>value!==null);
-    const distance=doc.getElementById('compact-distance');
-    distance.hidden=state.mode!=='compact' || !driver || meters===undefined;
-    set('compact-distance-value',meters===undefined?'':format.kilometers(meters));
-    distance.title=tx('ui_store_to_address_distance');
-    distance.setAttribute('aria-label',tx('ui_store_to_address_distance')+(meters===undefined?'':': '+format.kilometers(meters).replace('km',' km')));
-    setAvatar(doc,'driver-avatar',permitted.courier ? data.driverPhoto || state.orderDetails.driverPhoto : '','driver');
-    const code = permitted.deliveryCode ? data.code || extras.code : '';
-    doc.body.classList.toggle('long-code',code.length>4);
-    doc.getElementById('code-card').setAttribute('aria-label',tx('ui_delivery_code'));
-    doc.getElementById('code-card').hidden = !code || !permitted.deliveryCode || (state.mode==='compact' && !driver);
-    doc.body.classList.toggle('compact-show-code',state.mode === 'compact' && Boolean(driver && code) && permitted.deliveryCode);
-    const digits = doc.getElementById('code');
-    if (digits.dataset.code !== code) {
-      digits.dataset.code = code; digits.replaceChildren();
-      for (const digit of code) { const span=doc.createElement('span'); span.className='digit'; span.textContent=digit; digits.append(span); }
-    }
-    set('note',tx(issue || '')); doc.getElementById('note').hidden = !issue;
-    const updatedText = tx(data.checkedAt ? message('order_updated',{event:format.time(data.eventTime) || '—',time:format.time(data.checkedAt)}) : 'ui_waiting_for_ifood');
-    const compactIssue = state.mode === 'compact' && issue;
-    set('updated',state.mode==='compact' ? tx(message('pip_checked_at',{time:format.time(data.checkedAt) || '—'})) : updatedText);
-    const updateDescription = compactIssue ? tx(issue) : updatedText;
-    doc.getElementById('updated').title = updateDescription;
-    doc.getElementById('updated').setAttribute('aria-label',updateDescription);
-    doc.getElementById('refresh').title=tx("ui_check_for_updates_now");
-    const refresh = doc.getElementById('refresh'); refresh.disabled=state.pollInFlight || state.pollFailures>=4 || state.pollCompleted || terminal; refresh.classList.toggle('refreshing',state.pollInFlight);
-    if(state.mode==='compact') {
-      const courierName=doc.getElementById('driver-name');
-      doc.body.style.setProperty('--eta-width',Math.ceil(doc.getElementById('eta').getBoundingClientRect().width)+'px');
-      compactContent.fitName(doc.getElementById('restaurant'),store || tx('ui_ifood_order'));
-      courierName.dataset.displayName=compactContent.courierName(driver || '');
-      compactContent.fitName(courierName,courierName.dataset.displayName);
-      courierName.title=driver || '';
-    }
+    return true;
   }
 
+  function renderPip() {
+    if (!state.pip || state.pip.closed) return;
+    const vm = model();
+    const signature = JSON.stringify({vm, language:state.language, theme:state.theme, busy:state.pollInFlight, width:state.pip.innerWidth, height:state.pip.innerHeight});
+    if (signature === state.previousSignature) return;
+    const firstPaint = !state.previousSignature;
+    state.previousSignature = signature;
+    const doc = state.pip.document, body = doc.body, $ = id => doc.getElementById(id);
+    const set = (id, text, animate) => setText($(id), text, animate && !firstPaint);
 
-  return {buildPipDocument,renderPip,fullHeight,compactHeight};
+    doc.documentElement.lang = ({en:'en',pt:'pt-BR',es:'es'})[state.language];
+    if (state.theme && state.theme !== 'auto') doc.documentElement.dataset.theme = state.theme; else delete doc.documentElement.dataset.theme;
+    doc.title = vm.title;
+    doc.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = tx(el.dataset.i18n); });
+
+    body.dataset.mode = vm.mode;
+    body.dataset.stage = vm.stage;
+    body.dataset.tone = vm.tone;
+    body.classList.toggle('terminal', vm.terminal);
+    body.classList.toggle('cancelled', vm.stage === 'cancelled');
+    body.classList.toggle('late', vm.arrival.late);
+    body.classList.toggle('pre-dispatch', vm.arrival.kind === 'window');
+    body.classList.toggle('has-courier', Boolean(vm.courier));
+    body.classList.toggle('has-code', Boolean(vm.code));
+    body.classList.toggle('has-issue', Boolean(vm.notice));
+    body.classList.toggle('has-action', Boolean(vm.notice?.action));
+    body.classList.toggle('has-eta', Boolean(vm.arrival.main));
+    body.classList.toggle('has-detail', Boolean(vm.arrival.detail || vm.arrival.tags.length || vm.arrival.window));
+
+    // Header: stage, status and identity.
+    const symbol = $('status-symbol');
+    if (symbol.dataset.icon !== vm.status.icon) { symbol.dataset.icon = vm.status.icon; symbol.innerHTML = icon(vm.status.icon); }
+    $('badge').classList.toggle('live', vm.status.live);
+    set('status', vm.status.text, true);
+    $('status').title = vm.status.full;
+    set('restaurant', vm.store.name);
+    $('restaurant').title = vm.store.name;
+    set('order-number', vm.store.number);
+    setAvatar(doc, 'store-avatar', vm.store.photo, 'store', tx('ui_restaurant_logo'));
+
+    // Arrival.
+    set('eta', vm.arrival.main, true);
+    set('eta-caption', vm.arrival.caption);
+    $('eta-box').dataset.tone = vm.arrival.tone;
+    $('eta-box').dataset.kind = vm.arrival.kind || '';
+    $('eta-box').classList.toggle('range', vm.arrival.main.includes('–'));
+    $('eta-box').setAttribute('aria-label', [tx('ui_delivery_window'), vm.arrival.main, vm.arrival.caption].filter(Boolean).join(': '));
+    set('eta-detail', [vm.arrival.detail, vm.arrival.window ? tx('pip_caption_window') + ' ' + vm.arrival.window : ''].filter(Boolean).join(' · '));
+    $('eta-detail').title = $('eta-detail').textContent;
+    const tags = $('tags'), tagsKey = JSON.stringify(vm.arrival.tags);
+    if (tags.dataset.key !== tagsKey) {
+      tags.dataset.key = tagsKey;
+      tags.replaceChildren(...vm.arrival.tags.map(tag => { const el = doc.createElement('span'); el.className = 'tag'; el.dataset.tone = tag.tone; el.textContent = tag.text; return el; }));
+    }
+
+    // Progress.
+    const progress = $('progress');
+    progress.setAttribute('aria-label', tx('ui_order_progress'));
+    progress.setAttribute('aria-valuenow', String(vm.progress.index));
+    progress.setAttribute('aria-valuetext', vm.progress.valueText);
+    vm.progress.steps.forEach((step, n) => {
+      $(`segment-${n}`).className = 'segment ' + step.state;
+      const item = $(`step-${n}`);
+      item.className = 'step ' + step.state;
+      item.setAttribute('aria-label', [step.label, step.time].filter(Boolean).join(' · '));
+      item.title = item.getAttribute('aria-label');
+      setText(item.querySelector('.step-label'), step.label);
+      setText(item.querySelector('.step-time'), step.time);
+    });
+
+    // Courier.
+    const courier = vm.courier;
+    $('driver-card').hidden = !courier;
+    if (courier) {
+      set('driver-name', vm.mode === 'compact' ? courier.short : courier.name);
+      $('driver-name').title = courier.name;
+      $('driver-name').dataset.displayName = courier.short;
+      set('driver-state', courier.state);
+      set('vehicle', courier.vehicle);
+      $('vehicle-fact').hidden = !courier.vehicle;
+      const badge = $('vehicle-badge'), vehicleIcon = $('vehicle-icon');
+      if (badge.dataset.icon !== courier.vehicleIcon) { badge.dataset.icon = courier.vehicleIcon; badge.innerHTML = icon(courier.vehicleIcon); vehicleIcon.innerHTML = icon(courier.vehicleIcon); }
+      badge.hidden = !courier.vehicle;
+      badge.title = courier.vehicle;
+      set('distance', courier.distance);
+      $('distance-fact').hidden = !courier.distance;
+      $('distance-fact').title = courier.distanceLabel;
+      $('distance-fact').setAttribute('aria-label', courier.distance ? courier.distanceLabel + ': ' + courier.distance : '');
+      setAvatar(doc, 'driver-avatar', courier.photo, 'driver', tx('ui_courier_photo'));
+    } else {
+      set('driver-name', ''); $('driver-name').title = '';
+    }
+
+    // Delivery code.
+    const codeCard = $('code-card'), digits = $('code');
+    codeCard.hidden = !vm.code;
+    codeCard.setAttribute('aria-label', tx('ui_delivery_code') + (vm.code ? ': ' + vm.code.text : ''));
+    codeCard.title = tx('ui_share_when_receiving_your_order');
+    const code = vm.code?.text || '';
+    body.classList.toggle('long-code', code.length > 4);
+    if (digits.dataset.code !== code) {
+      digits.dataset.code = code;
+      digits.replaceChildren(...Array.from(code).map(digit => { const span = doc.createElement('span'); span.className = 'digit'; span.textContent = digit; return span; }));
+    }
+
+    // Notices and the session recovery action.
+    const note = vm.notice;
+    $('note').hidden = !note;
+    $('note').dataset.tone = note?.tone || '';
+    $('note').classList.toggle('busy', Boolean(note?.busy));
+    $('note').setAttribute('role', note?.action ? 'alert' : 'status');
+    set('note-text', note?.text || '');
+    $('note-text').title = note?.text || '';
+    // Compact shows the notice in place of the store line, so it is never cut.
+    set('headline-note-text', note?.text || '');
+    $('headline-note').title = note?.text || '';
+    $('headline-note').dataset.tone = note?.tone || '';
+    $('headline-note').classList.toggle('busy', Boolean(note?.busy));
+    const noteAction = $('note-action');
+    noteAction.hidden = !note?.action;
+    noteAction.dataset.action = note?.action || '';
+    set('note-action', note?.actionLabel || '');
+    noteAction.title = note?.actionTitle || '';
+
+    // Freshness and controls.
+    set('updated', vm.mode === 'compact' ? vm.meta.short : vm.meta.text);
+    $('meta').dataset.live = vm.meta.live;
+    $('meta').title = [vm.meta.text, vm.meta.detail].filter(Boolean).join(' · ');
+    const refresh = $('refresh');
+    refresh.disabled = vm.refresh.disabled;
+    refresh.classList.toggle('refreshing', vm.refresh.busy);
+    const refreshLabel = [tx('ui_check_for_updates_now'), vm.meta.text, vm.meta.detail].filter(Boolean).join(' · ');
+    refresh.title = refreshLabel; refresh.setAttribute('aria-label', refreshLabel);
+    if (refresh.dataset.next !== String(vm.refresh.nextPollAt)) {
+      refresh.dataset.next = String(vm.refresh.nextPollAt);
+      const ring = refresh.querySelector('.ring-fill');
+      ring.style.animation = 'none';
+      if (vm.refresh.nextPollAt && vm.refresh.delay) {
+        const remaining = Math.max(0, vm.refresh.nextPollAt - Date.now());
+        void ring.getBoundingClientRect();
+        ring.style.animation = `ring-countdown ${vm.refresh.delay}ms linear ${remaining - vm.refresh.delay}ms 1 both`;
+      }
+      refresh.classList.toggle('counting', Boolean(vm.refresh.nextPollAt));
+    }
+    $('back').title = tx('ui_view_order'); $('back').setAttribute('aria-label', tx('ui_view_order'));
+    const toggleLabel = tx(vm.mode === 'compact' ? 'pip_expand' : 'pip_collapse');
+    const toggle = $('toggle-mode');
+    toggle.title = toggleLabel; toggle.setAttribute('aria-label', toggleLabel);
+    toggle.setAttribute('aria-expanded', String(vm.mode === 'full'));
+    if (toggle.dataset.icon !== vm.mode) { toggle.dataset.icon = vm.mode; toggle.innerHTML = icon(vm.mode === 'compact' ? 'expand' : 'collapse'); }
+    $('settings').title = tx('ui_settings'); $('settings').setAttribute('aria-label', tx('ui_settings'));
+    $('settings-panel').setAttribute('aria-label', tx('ui_settings'));
+    if (vm.mode !== 'full') togglePopover(doc, false);
+    doc.querySelectorAll('[data-language]').forEach(el => { el.setAttribute('aria-checked', String(el.dataset.language === state.language)); el.title = tx('language_' + el.dataset.language); });
+    doc.querySelectorAll('[data-theme-option]').forEach(el => el.setAttribute('aria-checked', String(el.dataset.themeOption === (state.theme || 'auto'))));
+    fit(doc);
+  }
+
+  // Hide the lowest-priority details until the content fits the window.
+  // Levels are cumulative classes (fit-1 … fit-5), defined in pip.css.
+  function fit(doc) {
+    const body = doc.body, app = doc.getElementById('app');
+    let level = 0;
+    const setLevel = value => { for (let n = 1; n <= FIT_LEVELS; n++) body.classList.toggle('fit-' + n, n <= value); body.dataset.fit = String(value); };
+    setLevel(0);
+    // body clips its own overflow, so measure the content box itself.
+    const overflows = () => app.getBoundingClientRect().height > state.pip.innerHeight + 1;
+    while (state.mode === 'full' && overflows() && level < FIT_LEVELS) setLevel(++level);
+    body.classList.toggle('constrained', state.mode === 'full' && level > 0);
+    // Compact courier strip: the name outranks the distance.
+    body.classList.remove('tight-courier');
+    const name = doc.getElementById('driver-name');
+    if (state.mode === 'compact' && name.offsetParent && name.scrollWidth > name.clientWidth + 1) body.classList.add('tight-courier');
+  }
+
+  // Natural expanded height, measured without the progressive fit.
+  function naturalHeight() {
+    if (!state.pip || state.pip.closed) return FULL.minHeight;
+    const doc = state.pip.document, body = doc.body;
+    const fitted = [...body.classList].filter(name => /^fit-\d$/.test(name));
+    body.classList.remove(...fitted);
+    body.classList.add('measuring');
+    const height = Math.ceil(doc.getElementById('app').getBoundingClientRect().height);
+    body.classList.remove('measuring');
+    body.classList.add(...fitted);
+    return Math.max(FULL.minHeight, height);
+  }
+
+  return {buildPipDocument, renderPip, naturalHeight, COMPACT, FULL};
 };
+
+},
+function(module,exports,require){
+// Pure presentation model: decides WHAT each mode shows, never HOW.
+// It receives the reconciled order data and returns plain strings/flags,
+// so every rule here is testable in Node without a browser.
+const {finiteDistance} = require(1);
+const {message} = require(3);
+const visibility = require(14);
+const compactStatus = require(15);
+const {courierName} = require(16);
+
+const STEPS = [
+  {label:'ui_confirmed', icon:'check', moment:'confirmed'},
+  {label:'ui_preparing', icon:'bag', moment:'preparing'},
+  {label:'ui_on_the_way', icon:'moto', moment:'departed'},
+  {label:'ui_delivered', icon:'home', moment:'completed'}
+];
+const STAGE_INDEX = { loading:0, unknown:0, received:0, preparing:1, driver:1, atStore:1, shipping:2, arriving:2, delivered:4, cancelled:0 };
+const STAGE_ICON = { loading:'clock', unknown:'clock', received:'receipt', preparing:'bag', driver:'moto', atStore:'store', shipping:'moto', arriving:'pin', delivered:'check', cancelled:'close' };
+const VEHICLE_ICON = { ui_motorbike:'moto', ui_bicycle:'bicycle', ui_car:'car' };
+
+function present({data, extras, eta, state, t, format, now = Date.now()}) {
+  const mode = state.mode === 'full' ? 'full' : 'compact';
+  const permitted = visibility(data);
+  const terminal = ['delivered','cancelled'].includes(data.stage);
+  const tone = data.stage === 'cancelled' ? 'cancelled' : data.stage === 'delivered' ? 'success'
+    : eta.late ? 'late' : ['routeExtended','routeOverdue'].includes(eta.kind) ? 'soft' : ['loading','unknown'].includes(data.stage) ? 'idle' : 'active';
+
+  // Identity -----------------------------------------------------------------
+  const storeName = permitted.order ? extras.store || '' : '';
+  const store = {
+    name: storeName || t('ui_ifood_order'),
+    photo: permitted.order ? extras.storePhoto || '' : '',
+    number: permitted.order ? (extras.number ? '#' + extras.number : state.activeOrderId ? '#' + state.activeOrderId.slice(0,8) : '') : ''
+  };
+
+  // Status -------------------------------------------------------------------
+  const fullStatus = t(data.label);
+  const shortStatus = t(compactStatus(data.label));
+  const status = { text: mode === 'compact' ? shortStatus : fullStatus, full: fullStatus, short: shortStatus, icon: STAGE_ICON[data.stage] || 'bag', live: !terminal && !['loading','unknown'].includes(data.stage) };
+
+  // Arrival ------------------------------------------------------------------
+  const arrival = presentArrival(eta, extras, t, format, now);
+
+  // Progress -----------------------------------------------------------------
+  const index = STAGE_INDEX[data.stage] ?? 0;
+  const started = index > 0 || data.confirmed === true;
+  const timeline = data.timeline || {};
+  const steps = STEPS.map((step, n) => ({
+    label: t(step.label), icon: step.icon,
+    state: n < index ? 'done' : n === index && !terminal && started ? 'current' : 'todo',
+    // Only received timestamps; missing milestones are never inferred.
+    time: n <= index && timeline[step.moment] ? format.time(timeline[step.moment]) : ''
+  }));
+  const progress = { index, steps, cancelled: data.stage === 'cancelled', terminal, valueText: status.text };
+
+  // Courier ------------------------------------------------------------------
+  const driver = permitted.courier ? data.driver || state.orderDetails.driver || '' : '';
+  let courier = null;
+  if (driver) {
+    const modal = data.modal || state.orderDetails.modal || '';
+    const meters = [data.routeDistanceMeters,state.orderDetails.routeDistanceMeters,extras.routeDistanceMeters].map(finiteDistance).find(value=>value!==null);
+    const phase = data.driverPhase || data.stage;
+    courier = {
+      name: driver, short: courierName(driver),
+      photo: data.driverPhoto || state.orderDetails.driverPhoto || '',
+      vehicle: modal ? t(modal) : '', vehicleIcon: VEHICLE_ICON[modal] || 'moto',
+      distance: meters === undefined ? '' : format.kilometers(meters).replace('km',' km'),
+      distanceLabel: t('ui_store_to_address_distance'),
+      // The courier line never repeats the headline status.
+      state: t(terminal ? 'ui_delivery_completed' : data.driverLabel && data.driverLabel !== data.label ? data.driverLabel : (phase === 'driver' ? 'ui_heading_to_the_restaurant' : phase === 'atStore' ? 'ui_at_the_restaurant' : ['shipping','arriving'].includes(data.stage) ? 'ui_delivering_your_order' : 'ui_courier_assigned'))
+    };
+  }
+
+  // Delivery code ----------------------------------------------------------
+  const codeValue = permitted.deliveryCode ? data.code || extras.code || '' : '';
+  const code = codeValue ? { digits: Array.from(codeValue), text: codeValue } : null;
+
+  // Notices and session ----------------------------------------------------
+  const notice = presentNotice({data, state, t, terminal});
+
+  // Refresh / freshness ----------------------------------------------------
+  const paused = state.pollCompleted || terminal || state.pollFailures >= 4 || Boolean(state.session);
+  const checked = data.checkedAt || state.lastCheckAt || 0;
+  const meta = {
+    text: state.pollInFlight ? t('ui_updating') : terminal ? t('ui_tracking_finished') : paused ? t('ui_updates_paused')
+      : checked ? t(message('pip_updated_at',{time:format.time(checked)})) : t('ui_waiting_for_ifood'),
+    short: state.pollInFlight ? t('ui_updating') : terminal ? t('pip_finished') : paused ? t('pip_paused')
+      : checked ? t(message('pip_updated_at',{time:format.time(checked)})) : t('ui_waiting_for_ifood'),
+    detail: [data.eventTime ? t(message('pip_last_event_at',{time:format.time(data.eventTime)})) : '',
+      state.nextPollAt && !paused ? t(message('pip_next_check_in',{count:Math.max(1,Math.ceil((state.nextPollAt - now) / 1000))})) : ''].filter(Boolean).join(' · '),
+    live: state.pollInFlight ? 'busy' : terminal ? 'done' : paused ? 'paused' : 'ok'
+  };
+  const refresh = { disabled: Boolean(state.pollInFlight || paused || state.reconnecting), busy: Boolean(state.pollInFlight), nextPollAt: paused ? 0 : state.nextPollAt || 0, delay: state.pollDelay || 0 };
+
+  const title = [status.short, arrival.main].filter(Boolean).join(' · ') + ' — iFood PiP';
+  return { mode, stage:data.stage, tone, terminal, title, store, status, arrival, progress, courier, code, notice, meta, refresh };
+}
+
+function presentArrival(eta, extras, t, format, now) {
+  const minutes = count => t(message('pip_minutes_short',{count}));
+  const exact = count => t(message('pip_minutes',{count}));
+  const windowText = eta.window?.text ? compactRange(eta.window.text) : '';
+  const late = Boolean(eta.late);
+  const tags = [];
+  if (eta.otherDelivery) tags.push({text:t('ui_courier_has_another_delivery'), tone:'info'});
+  if (eta.storeLateMinutes) tags.push({text:t(message('order_store_late',{count:eta.storeLateMinutes})), tone:'warn'});
+  const base = {kind:eta.kind, late, tone: late ? 'late' : '', detail: eta.detail ? t(eta.detail) : '', window: windowText, tags};
+  switch (eta.kind) {
+    case 'window':
+      // The window is the headline itself; no repeated detail line.
+      return {...base, detail:'', main: windowText, caption: late ? t(message('pip_late_by',{count:Math.max(1,eta.lateMinutes)})) : t(eta.window.tomorrow ? 'pip_caption_tomorrow' : 'pip_caption_window'), window:''};
+    case 'route':
+      // Two-digit countdowns only; longer routes fall back to the store window.
+      if (eta.minutes > 99) return {...base, main: windowText || format.time(eta.arrivalAt), caption: t(windowText ? 'pip_caption_window' : 'pip_caption_estimated'), window:''};
+      return {...base, main: minutes(eta.minutes),
+        caption: eta.source === 'ifood' ? t('pip_caption_ifood') : t(message('pip_caption_arrives_at',{time:format.time(eta.arrivalAt)}))};
+    case 'routeExtended':
+      return {...base, tone:'soft', main: windowText || t(message('order_by',{time:format.time(eta.arrivalAt)})), caption: t(eta.otherDelivery ? 'pip_caption_other_delivery' : 'pip_caption_longer_route'), window:''};
+    case 'routeDue':
+      return {...base, main: t('pip_now'), caption: t('pip_caption_arriving')};
+    case 'routeOverdue':
+      return {...base, tone:'soft', main: exact(Math.max(1,eta.onRouteMinutes)), caption: t(eta.otherDelivery ? 'pip_caption_other_delivery' : 'pip_caption_on_route')};
+    case 'routeLate':
+      return {...base, main: '+' + exact(eta.lateMinutes), caption: t('pip_caption_late')};
+    case 'routeWaiting':
+      return {...base, main: windowText || '—', caption: late ? t('pip_caption_late') : t(windowText ? 'pip_caption_window' : 'pip_caption_on_route'), window:''};
+    case 'arriving':
+      return {...base, tone:'success', main: format.time(eta.at) || t('pip_now'), caption: t('pip_caption_courier_here')};
+    case 'delivered':
+      return {...base, tone:'success', main: format.time(eta.at) || '✓', caption: t('pip_caption_delivered')};
+    case 'cancelled':
+      return {...base, main: '', caption: ''};
+    case 'checking':
+      return {...base, main: '', caption: ''};
+    default:
+      return {...base, main: '—', caption: t('pip_caption_no_estimate')};
+  }
+}
+
+function compactRange(text) {
+  return String(text).trim().replace(/\s*[–—-]\s*/,'–');
+}
+
+function presentNotice({data, state, t, terminal}) {
+  if (terminal) return null;
+  if (state.reconnecting) return {text:t('ui_reconnecting_to_ifood'), tone:'info', action:null, busy:true};
+  if (state.session?.needsReload) return {text:t('ui_reload_the_order_page_to_continue'), tone:'warn', action:'reload', actionLabel:t('ui_reload'), actionTitle:t('ui_reload_closes_the_mini_window')};
+  if (state.session) return {text:t(state.session.kind === 'challenge' ? 'ui_ifood_requested_a_new_verification' : 'ui_ifood_session_needs_renewal'), tone:'warn', action:'reconnect', actionLabel:t('ui_reconnect'), actionTitle:t('ui_reconnect_hint')};
+  if (state.pollFailures >= 4) return {text:t('ui_refresh_paused_open_order'), tone:'warn', action:'reconnect', actionLabel:t('ui_reconnect'), actionTitle:t('ui_reconnect_hint')};
+  if (data.issue) return {text:t(data.issue), tone:'info', action:null};
+  return null;
+}
+
+module.exports = {present, presentArrival, compactRange, STEPS, STAGE_INDEX};
 
 },
 function(module,exports,require){
@@ -1097,29 +1360,76 @@ module.exports = label => labels[label] || label;
 
 },
 function(module,exports,require){
-// Keep estimates bounded and names within their measured grid cells.
-function estimate(eta,extras) {
-  const count=eta.title?.key==='order_arrives' ? eta.title.values.count : 0;
-  if (count>0 && count<=99) return {minutes:count};
-  const range=extras.eta?.match(/\d{1,2}:\d{2}\s*[-–—]\s*\d{1,2}:\d{2}/)?.[0];
-  return range ? {window:range.replace(/\s*[-–—]\s*/,' – ')} : {};
-}
-function fitName(element,text) {
-  element.textContent=text;
-  element.title=text;
-  if (element.scrollWidth<=element.clientWidth) return;
-  const chars=Array.from(text);
-  do {chars.pop();element.textContent=chars.join('').trimEnd()+'...'} while(chars.length && element.scrollWidth>element.clientWidth);
-}
+// Compact courier identity: first name and the second name's initial.
 function courierName(text) {
   const words=text.trim().split(/\s+/).filter(Boolean);
   return words.length>1 ? words[0]+' '+Array.from(words[1])[0].toLocaleUpperCase()+'.' : words[0] || '';
 }
-module.exports={estimate,fitName,courierName};
+module.exports={courierName};
 
 },
 function(module,exports,require){
-module.exports = ":root{color-scheme:light;font:14px/1.4 Arial,Helvetica,sans-serif;color:#3e3e3e;background:#f5f5f5;--red:#ea1d2c;--progress-green:#3bb273}\n*{box-sizing:border-box}html,body{margin:0;min-width:240px;height:100%;overflow:hidden;background:#fff}button{font:inherit;cursor:pointer}button:focus-visible,select:focus-visible{outline:2px solid var(--red);outline-offset:1px}svg{width:20px;height:20px;flex:none}[hidden]{display:none!important}\n.shell{margin:0;padding:8px;height:100dvh;background:#fff;border:0;border-radius:0;display:flex;flex-direction:column;gap:6px}\n.merchant{display:flex;align-items:center;gap:8px}.merchant>div:nth-child(2){min-width:0;flex:1}.merchant strong{display:block;max-width:235px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-weight:600}\n.avatar{width:28px;height:28px;border-radius:4px;background:#f5f5f5;display:grid;place-items:center;overflow:hidden;flex:none;color:#8a8a8a}.avatar img{width:100%;height:100%;object-fit:cover}.micro{font-size:9px;color:#717171;margin-top:1px}.ifood-mark{width:25px;height:25px;color:var(--red);margin-left:5px}\n.hero{position:relative;padding-left:22px}.eta-clock{position:absolute;left:0;top:4px;color:var(--red)}.eta-clock svg{width:15px;height:15px}.eta{font-size:24px;line-height:1.1;font-weight:700;letter-spacing:-.5px;margin:0 0 3px}.eta-detail{font-size:11px;color:#717171}.eta-source{font-size:8px;line-height:1.2;color:#8d8d8d;margin-top:2px}\n.journey{padding:8px;background:#fafafa;border:1px solid #f0f0f0;border-radius:9px}.status-head{display:flex;align-items:center;gap:6px;margin-bottom:7px}.status-symbol{display:grid;place-items:center;width:22px;height:22px;border-radius:5px;background:#fff0f1;color:var(--red);flex:none}.status-symbol svg{width:15px;height:15px}.status-head h1{font-size:11px;font-weight:600;line-height:1.3;margin:0}\n.segments{display:flex;gap:4px}.segment{height:4px;border-radius:2px;background:#f2f2f2;flex:1;position:relative;overflow:hidden}.segment.done{background:var(--progress-green)}.segment.active:before{content:'';position:absolute;inset:0;border-radius:inherit;background:var(--progress-green);transform-origin:left center;animation:stage-fill 2s linear infinite}\n.steps{display:flex;justify-content:space-between;margin-top:4px;font-size:8px;color:#a6a6a6}.steps span{flex:1;text-align:center}.steps .current{color:#3e3e3e;font-weight:700}.steps .done{color:#717171}\n.driver{display:flex;align-items:center;gap:7px}.driver .avatar{width:27px;height:27px;border-radius:50%}.driver strong{font-size:11px;font-weight:600;display:block}.vehicle{display:flex;align-items:center;gap:3px;margin-left:auto;font-size:9px;color:#717171}.vehicle svg{width:13px;height:13px}\n.code{padding:7px 0;border-top:1px solid #f2f2f2;border-bottom:1px solid #f2f2f2;display:flex;align-items:center;justify-content:space-between;gap:8px}.code-label{display:flex;gap:4px;align-items:center;font-size:10px;font-weight:600}.code-label svg{width:12px;height:12px;color:var(--red)}.code small{display:block;font-size:8px;color:#717171;margin-top:1px}.digits{display:flex;gap:4px}.digit{display:grid;place-items:center;width:22px;height:25px;font-size:16px;font-weight:700;font-variant-numeric:tabular-nums;background:#f5f5f5;border-radius:3px}\n.notice{font-size:9px;line-height:1.4;color:#9b662c;background:#fff0d9;padding:5px 6px;border-radius:3px}.footer{display:flex;align-items:center;justify-content:space-between;min-height:21px;gap:4px}.updated{font-size:7px;color:#8d8d8d}.actions{display:flex;gap:5px}.action{display:flex;align-items:center;gap:3px;padding:3px 0 3px 3px;border:0;background:none;color:var(--red);font-size:8px}.action svg{width:12px;height:12px}.action:hover{background:#fff5f5}.action:disabled{opacity:.5;cursor:wait}.refreshing svg{animation:spin 1s linear infinite}\n.cancelled .segment.done{background:#a6a6a6}.has-issue .shell{gap:3px;padding:9px}\n.late .eta,.late .eta-clock{color:#ad6400}.late .segment.active:before{background:#d59118}\n.pre-dispatch .eta{font-size:28px;letter-spacing:-.7px}.eta-source:empty{display:none}\n.footer{margin-top:0;flex-shrink:0}.merchant strong{max-width:100%}\n.footer-meta{display:flex;align-items:center;gap:4px;min-width:0}.language{width:38px;flex:none;border:0;border-radius:3px;padding:2px 0;background:transparent;color:#717171;font:9px Arial,sans-serif;cursor:pointer}.language:hover{background:#f5f5f5}.language option{color:#3e3e3e;background:white}.updated{min-width:0}\n@keyframes stage-fill{from{transform:scaleX(0)}to{transform:scaleX(1)}}@keyframes spin{to{transform:rotate(360deg)}}\n@media(prefers-reduced-motion:reduce){*,*:before{animation:none!important;transition:none!important}}\n@media(max-height:320px){.shell{padding:8px;gap:6px}.has-issue .shell{padding:8px;gap:3px}}\n@media(max-height:280px){.shell{padding:8px;gap:5px}.eta{font-size:23px}.eta-detail{font-size:10px;line-height:1.2}.eta-source{font-size:7px}.merchant .avatar,.driver .avatar{height:24px;width:24px}.merchant strong,.driver strong,.micro{line-height:1.2}.code{padding:5px 0}.code-label{line-height:1.1}.code small{line-height:1.15}.digit{height:23px}.journey{padding:6px}.status-head{margin-bottom:5px}.footer{min-height:18px}}\n@media(max-width:300px){.shell{padding:8px;gap:6px}.eta{font-size:22px}.updated{max-width:105px;font-size:7px}.action{font-size:8px}.merchant strong{max-width:185px}.digit{width:20px}}\n\n/* Shared controls and resilience when the browser refuses a resize. */\n:root{--muted:#717171;--surface:#fff}\n.shell{position:relative}.merchant{padding-right:27px}.merchant strong{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}\n.mode-toggle{position:absolute;right:8px;top:8px;width:28px;height:28px;border:0;border-radius:5px;background:transparent;color:var(--muted);display:grid;place-items:center;padding:5px}\n.mode-toggle svg{width:17px;height:17px}.mode-toggle:hover{background:#f5f5f5;color:#3e3e3e}\n.driver>div{min-width:0}.driver strong{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.code{flex-wrap:wrap}\n.updated{overflow-wrap:anywhere}.language{min-height:24px}.action{min-height:24px}\n\n.step-icon{display:inline-flex}\n\n/* Compact composition: identity / status + arrival / timeline / utilities.\n   The journey's children join this grid; no nested panel or global card. */\n/* One headline rule for every compact event, from creation to completion. */\n\n/* Expanded type scale: primary 24/16/14 px, secondary 12/11 px. */\n[data-mode=\"full\"] .shell{display:flex;flex-direction:column;padding:8px;gap:5px}\n[data-mode=\"full\"] .merchant strong{font-size:14px;line-height:18px}\n[data-mode=\"full\"] .micro{font-size:11px;line-height:14px}\n[data-mode=\"full\"] .merchant .avatar{width:30px;height:30px}\n[data-mode=\"full\"] .hero{display:block;padding-left:22px}\n[data-mode=\"full\"] .eta{font-size:24px;line-height:28px;margin:0 0 3px}\n[data-mode=\"full\"] .eta-detail{font-size:12px;line-height:16px;color:#666;white-space:nowrap}\n[data-mode=\"full\"] .eta-detail:empty{display:none}\n[data-mode=\"full\"] .journey{padding:7px}\n[data-mode=\"full\"] .status-head{margin-bottom:6px}\n[data-mode=\"full\"] .status-head>div:nth-child(2){flex:1;min-width:0}\n[data-mode=\"full\"] .status-head h1{font-size:14px;line-height:20px}\n[data-mode=\"full\"] .status-symbol{width:24px;height:24px}\n[data-mode=\"full\"] .driver{min-height:34px}\n[data-mode=\"full\"] .driver strong{font-size:14px;line-height:18px}\n[data-mode=\"full\"] .vehicle{font-size:11px}\n[data-mode=\"full\"] .code{flex-direction:row;align-items:center;padding:5px 0;gap:8px;margin-bottom:6px;border-top:1px solid #eee;border-bottom:1px solid #eee}\n[data-mode=\"full\"] .code-label{font-size:12px;line-height:16px}\n[data-mode=\"full\"] .code small{display:block;font-size:11px;line-height:14px}\n[data-mode=\"full\"] .digit{width:22px;height:28px;font-size:18px}\n[data-mode=\"full\"] .delivery-window{flex:none;margin-left:auto;color:#555;white-space:nowrap}\n[data-mode=\"full\"] .delivery-window strong{font-size:14px;font-weight:500;line-height:20px;font-variant-numeric:tabular-nums}\n[data-mode=\"full\"] .notice{display:block;font-size:11px;line-height:14px;padding:4px 6px}\n[data-mode=\"full\"] .footer{min-height:28px;gap:5px}\n[data-mode=\"full\"] .footer-meta{gap:4px}\n[data-mode=\"full\"] .updated{font-size:11px;line-height:14px;max-width:140px;overflow-wrap:normal}\n[data-mode=\"full\"] .language{font-size:11px;min-height:28px}\n[data-mode=\"full\"] .action{font-size:11px;min-height:28px}\n[data-mode=\"full\"] .actions{gap:6px}\n/* New events can arrive without a resize gesture. Keep the same readable\n   type sizes, sharing rows and prioritizing the latest details when needed. */\n[data-mode=\"full\"].constrained .shell{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-auto-rows:min-content;align-content:start;padding:6px;gap:2px 8px}\n[data-mode=\"full\"].constrained .merchant{grid-area:1/1/2/3}\n[data-mode=\"full\"].constrained .hero{grid-area:2/1/3/3;display:flex;align-items:baseline;flex-wrap:wrap;gap:0 7px}\n[data-mode=\"full\"].constrained .eta{margin:0}\n[data-mode=\"full\"].constrained .journey{grid-area:3/1/4/3;padding:5px 6px}\n[data-mode=\"full\"].constrained .status-head{margin-bottom:4px}\n[data-mode=\"full\"].constrained .driver{grid-area:4/1;min-width:0;min-height:34px}\n[data-mode=\"full\"].constrained .vehicle{display:none}\n[data-mode=\"full\"].constrained .code{grid-area:4/2;border:0;padding:0;flex-direction:column;gap:2px;align-items:flex-end}\n[data-mode=\"full\"].constrained .code small{display:none}\n[data-mode=\"full\"].constrained .digit{height:22px;width:18px;font-size:16px}\n[data-mode=\"full\"].constrained .notice{grid-area:5/1/6/3}\n[data-mode=\"full\"].constrained .footer{grid-area:6/1/7/3}\n/* Compact status has its own full-width headline, with utilities below it. */\n.code-label svg{color:var(--red);stroke-width:1.6}\n\n/* Compact: status/time, merchant/order, bars, optional fixed courier cells. */\n[data-mode=\"compact\"] .shell{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) 74px;grid-template-rows:40px 34px 4px 32px;gap:5px;padding:8px;min-height:0;align-content:start}\n[data-mode=\"compact\"] .journey{display:contents}\n[data-mode=\"compact\"] .status-head{grid-area:1/1/2/5;margin:0;gap:5px;min-width:0;align-self:center}\n[data-mode=\"compact\"] .status-head>div:nth-child(2){min-width:0}\n[data-mode=\"compact\"] .status-head h1{font-size:20px;line-height:26px;white-space:nowrap;margin:0;font-weight:600}\n[data-mode=\"compact\"] .status-symbol{width:24px;height:24px;border-radius:5px}\n[data-mode=\"compact\"] .status-symbol svg{width:17px;height:17px}\n[data-mode=\"compact\"] .hero{grid-area:1/1/2/5;align-self:center;padding:0;text-align:right;min-width:0;justify-self:end}\n[data-mode=\"compact\"] .eta{font-size:16px;line-height:22px;letter-spacing:-.3px;white-space:nowrap;margin:0;font-variant-numeric:tabular-nums}\n[data-mode=\"compact\"] .eta-clock,[data-mode=\"compact\"] .eta-detail,[data-mode=\"compact\"] .eta-source{display:none}\n[data-mode=\"compact\"]:not(.compact-estimate) .hero,[data-mode=\"compact\"].compact-route .hero{display:none}\n[data-mode=\"compact\"].compact-estimate:not(.compact-route) .status-head{width:calc(100% - var(--eta-width,110px) - 8px)}\n[data-mode=\"compact\"] .merchant{grid-area:2/1/3/5;display:grid;grid-template-columns:25px minmax(0,1fr) 92px;gap:5px;min-width:0;padding:0;align-items:center}\n[data-mode=\"compact\"] .merchant>div:nth-child(2){display:contents}\n[data-mode=\"compact\"] .merchant .avatar{width:25px;height:25px;grid-area:1/1/2/2}\n[data-mode=\"compact\"] .merchant strong{grid-area:1/2/2/3;font-size:14px;line-height:18px;max-width:100%;width:100%;white-space:nowrap}\n[data-mode=\"compact\"] #order-number{grid-area:1/3/2/4;font-size:11px;line-height:18px;margin:0;white-space:nowrap;overflow:hidden;text-align:right}\n[data-mode=\"compact\"] .segments{grid-area:3/1/4/5;gap:4px}\n[data-mode=\"compact\"] .steps,[data-mode=\"compact\"] .delivery-window{display:none}\n[data-mode=\"compact\"] .driver{grid-area:4/1/5/2;gap:2px;min-width:0;max-width:100%;align-self:center}\n[data-mode=\"compact\"] .driver>div:nth-child(2){flex:1;min-width:0}\n[data-mode=\"compact\"] .driver .avatar{width:14px;height:14px}\n[data-mode=\"compact\"] .driver .avatar svg{width:14px;height:14px}\n[data-mode=\"compact\"] .driver strong{font-size:14px;line-height:18px;font-weight:400;white-space:nowrap;width:100%;color:#717171}\n[data-mode=\"compact\"] .driver .micro{display:none}\n[data-mode=\"compact\"] .vehicle{grid-area:4/2/5/3;display:flex;align-items:center;justify-content:center;gap:3px;width:100%;min-width:0;margin:0;font-size:12px;line-height:18px;white-space:nowrap;align-self:center}\n[data-mode=\"compact\"] .vehicle svg{width:14px;height:14px}\n[data-mode=\"compact\"] .code{grid-area:4/4/5/5;padding:0;border:0;min-width:0;width:74px;justify-self:end;align-self:center;justify-content:flex-end;flex-wrap:nowrap}\n[data-mode=\"compact\"] .code>div:first-child{display:none}\n[data-mode=\"compact\"] .digits{display:flex;gap:2px;min-width:0}\n[data-mode=\"compact\"] .digit{width:17px;height:22px;font-size:16px;border-radius:3px}\n[data-mode=\"compact\"].long-code .digit{width:10.5px;font-size:14px}\n[data-mode=\"compact\"] .footer{grid-area:4/1/5/5;display:grid;grid-template-columns:minmax(0,1fr) auto 24px 24px;gap:5px;min-height:28px;margin:0;align-items:center}\n[data-mode=\"compact\"] .footer-meta{gap:2px;min-width:0}\n[data-mode=\"compact\"] .updated{font-size:9px;white-space:nowrap;overflow:hidden}\n[data-mode=\"compact\"] .language{width:30px;font-size:9px;min-height:24px}\n[data-mode=\"compact\"] .actions{gap:6px}\n[data-mode=\"compact\"] .action{font-size:10px;padding:2px 0;gap:2px;min-height:24px;white-space:nowrap}\n[data-mode=\"compact\"] .action svg{width:11px;height:11px}\n[data-mode=\"compact\"] .ifood-mark{width:23px;height:23px;margin:0}\n[data-mode=\"compact\"] .mode-toggle{position:static;width:24px;height:24px;padding:3px}\n[data-mode=\"compact\"] .notice{grid-area:4/1/5/5;font-size:9px;line-height:11px;padding:0 3px;align-self:center}\n[data-mode=\"compact\"].compact-has-driver .shell{grid-template-rows:26px 26px 4px 26px 28px;gap:4px 5px}\n[data-mode=\"compact\"].compact-has-driver .footer{grid-row:5}\n[data-mode=\"compact\"].has-issue .shell{grid-template-rows:34px 30px 4px 22px 28px;gap:2px 5px}\n[data-mode=\"compact\"].has-issue .footer{grid-row:5}\n[data-mode=\"compact\"].compact-has-driver.has-issue .shell{grid-template-rows:26px 26px 4px 26px 22px 28px;gap:.8px 5px;padding:2px 8px}\n[data-mode=\"compact\"].compact-has-driver.has-issue .notice{grid-row:5}\n[data-mode=\"compact\"].compact-has-driver.has-issue .footer{grid-row:6}\n/* Shared, readable progress steps in both modes. */\n.steps{font-size:12px;line-height:18px;margin-top:4px;color:#717171}\n.step{display:flex;align-items:center;justify-content:center;gap:2px;min-width:0;white-space:nowrap}\n.step>span{flex:none}\n.step-icon{display:inline-flex}\n.step-icon svg{width:12px;height:12px}\n\n/* Expanded steps share the exact columns of their progress segments.\n   Stacked icons leave each full-size label its own clear reading space. */\n[data-mode=\"full\"] .journey{padding:8px 6px}\n[data-mode=\"full\"] .segments,[data-mode=\"full\"] .steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));column-gap:8px}\n[data-mode=\"full\"] .steps{margin-top:6px}\n[data-mode=\"full\"] .step{flex-direction:column;gap:2px;min-width:0}\n[data-mode=\"full\"] .step-icon{width:18px;height:18px;align-items:center;justify-content:center}\n[data-mode=\"full\"] .step-icon svg{width:16px;height:16px}\n[data-mode=\"full\"] .step>span:last-child{line-height:18px;white-space:nowrap}\n[data-mode=\"compact\"] .step>span:last-child{display:none}\n\n\n[data-mode=\"compact\"] .compact-distance{grid-area:4/3/5/4;display:flex;align-items:center;justify-content:center;gap:2px;width:100%;min-width:0;font-size:11px;line-height:18px;color:#717171;white-space:nowrap;align-self:center}\n[data-mode=\"compact\"] .compact-distance svg{width:12px;height:12px}\n";
+// One coherent 24 px outline set (1.8 px stroke, round joins), drawn for the
+// small sizes used in the PiP. Static markup only; no user data is inserted.
+const PATHS = {
+  expand: '<path d="M14.5 4H20v5.5M20 4l-6.5 6.5M9.5 20H4v-5.5M4 20l6.5-6.5"/>',
+  collapse: '<path d="M14 4v6h6M14 10l6.5-6.5M10 20v-6H4M10 14l-6.5 6.5"/>',
+  store: '<path d="M4.5 11v9h15v-9"/><path d="M3 10.2 4.8 5h14.4l1.8 5.2a2.6 2.6 0 0 1-4.5 1.6 2.7 2.7 0 0 1-4.5 0 2.7 2.7 0 0 1-4.5 0A2.6 2.6 0 0 1 3 10.2Z"/><path d="M10 20v-4.5h4V20"/>',
+  moto: '<circle cx="6" cy="17" r="2.7"/><circle cx="18" cy="17" r="2.7"/><path d="M8.7 17h5.6l2.4-5.8H19M16.7 11.2 15.1 6.8H13"/><rect x="3.2" y="7.6" width="6.6" height="5.2" rx="1.2"/>',
+  bicycle: '<circle cx="5.5" cy="16" r="3.5"/><circle cx="18.5" cy="16" r="3.5"/><path d="M5.5 16 9 9.5h6.5L18.5 16M9 9.5l3 6.5h-6.5M14 6.5h2l-.5 3M12 16l3.5-6.5"/>',
+  car: '<path d="M4 16.5v-3.6c0-.4.1-.9.4-1.2l2.2-3.5c.4-.5.9-.8 1.6-.8h7.6c.7 0 1.2.3 1.6.8l2.2 3.5c.3.3.4.8.4 1.2v3.6"/><path d="M4 12.5h16M4 16.5h2m12 0h2"/><circle cx="8" cy="16.5" r="1.8"/><circle cx="16" cy="16.5" r="1.8"/>',
+  driver: '<circle cx="12" cy="8.5" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/>',
+  bag: '<path d="M5.5 8h13l-.9 12H6.4L5.5 8Z"/><path d="M9 10V6.8a3 3 0 0 1 6 0V10"/>',
+  home: '<path d="M4 10.5 12 4l8 6.5V20H4v-9.5Z"/><path d="M10 20v-5.5h4V20"/>',
+  check: '<path class="draw" d="m5 12.5 4.5 4.5L19 7.5"/>',
+  clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  refresh: '<path d="M19.5 10.5A7.7 7.7 0 0 0 5.8 7.2L4.5 8.7M4.5 4.5v4.2h4.2M4.5 13.5a7.7 7.7 0 0 0 13.7 3.3l1.3-1.5M19.5 19.5v-4.2h-4.2"/>',
+  arrow: '<path d="M7 17 17 7M8.5 7H17v8.5"/>',
+  key: '<circle cx="8" cy="15" r="4"/><path d="m10.8 12.2 8.2-8.2M15.5 7.5l2.5 2.5M13.5 9.5l1.8 1.8"/>',
+  pin: '<path d="M19 10.2c0 5-7 10.8-7 10.8S5 15.2 5 10.2a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2.5"/>',
+  receipt: '<path d="M6.5 3.5h11v17l-2.7-1.6-2.8 1.6-2.8-1.6-2.7 1.6v-17Z"/><path d="M9.5 8.5h5M9.5 12h5"/>',
+  close: '<path d="M7 7l10 10M17 7 7 17"/>',
+  settings: '<path d="M4 7h9.5M18.5 7H20M4 17h3.5M12.5 17H20"/><circle cx="16" cy="7" r="2.5"/><circle cx="10" cy="17" r="2.5"/>',
+  alert: '<path d="M10.4 4.6 3 17.5A1.8 1.8 0 0 0 4.6 20h14.8a1.8 1.8 0 0 0 1.6-2.5L13.6 4.6a1.8 1.8 0 0 0-3.2 0Z"/><path d="M12 9.5v4M12 16.8h.01"/>',
+  route: '<circle cx="6" cy="18" r="2"/><circle cx="18" cy="6" r="2"/><path d="M8 18h7.5a3 3 0 0 0 0-6h-7a3 3 0 0 1 0-6H16"/>'
+};
+
+// The iFood mark, kept as the brand asset. Filled, not stroked.
+const IFOOD_MARK = '<svg class="ifood-mark" role="img" aria-label="iFood" viewBox="0 0 24 24" fill="currentColor"><title>iFood</title><path d="M8.428 1.67c-4.65 0-7.184 4.149-7.184 6.998 0 2.294 2.2 3.299 4.25 3.299l-.006-.006c4.244 0 7.184-3.854 7.184-6.998 0-2.29-2.175-3.293-4.244-3.293zm11.328 0c-4.65 0-7.184 4.149-7.184 6.998 0 2.294 2.2 3.299 4.25 3.299l-.006-.006C21.061 11.96 24 8.107 24 4.963c0-2.29-2.18-3.293-4.244-3.293zM14.172 14.52l2.435 1.834c-2.17 2.07-6.124 3.525-9.353 3.17A8.913 8.913 0 01.23 14.541H0a9.598 9.598 0 008.828 7.758c3.814.24 7.323-.905 9.947-3.13l-.004.007 1.08 2.988 1.555-7.623-7.234-.02Z"/></svg>';
+
+function icon(name, className = '') {
+  return `<svg${className ? ` class="${className}"` : ''} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-icon="${name}">${PATHS[name] || PATHS.bag}</svg>`;
+}
+
+module.exports = {icon, IFOOD_MARK, PATHS};
+
+},
+function(module,exports,require){
+// Design tokens: one source for both themes. "auto" follows the operating
+// system; an explicit choice is stored as data-theme on the PiP document.
+const LIGHT = {
+  bg:'#ffffff', elevated:'#ffffff', surface:'#f4f4f6', 'surface-2':'#e9e9ed', line:'rgba(20,20,30,.09)',
+  text:'#17171b', 'text-2':'#3e3e46', muted:'#6c6c76', faint:'#a2a2ac', track:'#e8e8ec',
+  accent:'#ea1d2c', 'accent-ink':'#c8101e', 'accent-soft':'#fdecee',
+  ok:'#17a058', 'ok-soft':'#e3f5ea', warn:'#a85f00', 'warn-fill':'#ef9a12', 'warn-soft':'#fff2dc',
+  'info-soft':'#eff0f4', shadow:'0 10px 30px rgba(18,18,28,.16), 0 1px 3px rgba(18,18,28,.08)'
+};
+const DARK = {
+  bg:'#141417', elevated:'#1f1f24', surface:'#1e1e23', 'surface-2':'#2a2a31', line:'rgba(255,255,255,.09)',
+  text:'#f2f2f5', 'text-2':'#d3d3db', muted:'#9a9aa6', faint:'#5f5f6a', track:'#2b2b32',
+  accent:'#ff4655', 'accent-ink':'#ff6f7a', 'accent-soft':'rgba(255,70,85,.15)',
+  ok:'#35c97b', 'ok-soft':'rgba(53,201,123,.15)', warn:'#ffb84d', 'warn-fill':'#f5a83a', 'warn-soft':'rgba(255,184,77,.13)',
+  'info-soft':'rgba(255,255,255,.06)', shadow:'0 12px 32px rgba(0,0,0,.5), 0 0 0 1px rgba(255,255,255,.06)'
+};
+const block = tokens => Object.entries(tokens).map(([name,value]) => `--${name}:${value}`).join(';');
+const css = `:root{color-scheme:light;${block(LIGHT)}}`
+  + `@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;${block(DARK)}}}`
+  + `:root[data-theme=dark]{color-scheme:dark;${block(DARK)}}`;
+module.exports = {LIGHT, DARK, css};
+
+},
+function(module,exports,require){
+module.exports = "/* iFood PiP 0.1 — one flat DOM, two layouts.\n   Compact: a notification-sized card (340 × 98) that never needs a resize.\n   Expanded: the same header grown downwards with timeline, courier and code.\n   Colors come from theme.js (light, dark, or the operating system's choice). */\n\n*{box-sizing:border-box;margin:0}\nhtml,body{height:100%;overflow:hidden;background:var(--bg)}\nbody{\n  --font:\"Segoe UI Variable Text\",\"Segoe UI Variable\",\"Segoe UI\",-apple-system,BlinkMacSystemFont,\"SF Pro Text\",Inter,Roboto,\"Helvetica Neue\",Arial,sans-serif;\n  --font-display:\"Segoe UI Variable Display\",\"Segoe UI Variable\",\"Segoe UI\",-apple-system,BlinkMacSystemFont,\"SF Pro Display\",Inter,Roboto,\"Helvetica Neue\",Arial,sans-serif;\n  font:13px/1.35 var(--font);color:var(--text);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;\n  min-width:240px\n}\nbutton{font:inherit;color:inherit;cursor:pointer;border:0;background:none;padding:0}\nbutton:disabled{cursor:default}\n:focus{outline:none}\n:focus-visible{outline:2px solid var(--accent);outline-offset:1px;border-radius:6px}\nsvg{width:16px;height:16px;flex:none;display:block}\n[hidden]{display:none!important}\n.pip{position:relative;display:grid;align-content:start;min-height:100vh}\n.measuring .pip{min-height:0}\n\n/* ---------- Badge: stage icon with the store's avatar ---------- */\n.badge{position:relative;display:grid;place-items:center;width:32px;height:32px;border-radius:10px;background:var(--accent-soft);color:var(--accent);transition:background-color .3s,color .3s}\n.badge-icon svg{width:18px;height:18px}\n.badge.live::after{content:'';position:absolute;inset:0;border-radius:inherit;animation:badge-pulse 2.8s ease-out infinite;pointer-events:none}\n.avatar{display:grid;place-items:center;overflow:hidden;flex:none;background:var(--surface-2);color:var(--muted);border-radius:50%}\n.avatar img{width:100%;height:100%;object-fit:cover;display:block}\n.store-avatar{position:absolute;right:-5px;bottom:-5px;width:17px;height:17px;box-shadow:0 0 0 2px var(--bg)}\n.store-avatar svg{width:11px;height:11px}\n[data-tone=late] .badge{background:var(--warn-soft);color:var(--warn)}\n[data-tone=success] .badge{background:var(--ok-soft);color:var(--ok)}\n[data-tone=cancelled] .badge,[data-tone=idle] .badge{background:var(--surface);color:var(--muted)}\n[data-stage=shipping] .badge-icon svg{animation:ride 1.6s ease-in-out infinite}\n[data-stage=arriving] .badge-icon svg{animation:hop 1.4s ease-in-out infinite}\n[data-stage=delivered] .badge-icon .draw{stroke-dasharray:24;stroke-dashoffset:24;animation:draw .55s .1s cubic-bezier(.65,0,.35,1) forwards}\n\n/* ---------- Headline ---------- */\n.headline{min-width:0;align-self:center}\n.status{font:650 14.5px/18px var(--font-display);letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n.identity{display:flex;align-items:baseline;gap:5px;min-width:0;font-size:12px;line-height:16px;color:var(--muted);margin-top:1px}\n.store{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text-2);font-weight:550}\n.number{flex:none;white-space:nowrap;font-variant-numeric:tabular-nums}\n.number:empty{display:none}\n.number::before{content:'·';margin-right:5px;color:var(--faint)}\n.headline-note{display:none;align-items:center;gap:4px;min-width:0;font-size:12px;line-height:16px;margin-top:1px;color:var(--warn);font-weight:550}\n.headline-note span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}\n.headline-note svg{width:13px;height:13px}\n.headline-note[data-tone=info]{color:var(--muted)}\n.headline-note.busy svg{animation:spin 1s linear infinite}\n\n/* ---------- Arrival ---------- */\n.eta{display:flex;flex-direction:column;align-items:flex-end;justify-content:center;text-align:right;min-width:0;white-space:nowrap;align-self:center}\n#eta{font:720 17px/19px var(--font-display);letter-spacing:-.02em;font-variant-numeric:tabular-nums}\n#eta-caption{font-size:11px;line-height:14px;color:var(--muted);margin-top:1px}\n#eta:empty,#eta-caption:empty{display:none}\n.eta[data-tone=late] #eta,.eta[data-tone=late] #eta-caption{color:var(--warn)}\n.eta[data-tone=soft] #eta-caption{color:var(--warn)}\n.eta[data-tone=success] #eta{color:var(--ok)}\n.cancelled .eta{display:none}\n\n/* ---------- Progress ---------- */\n.segments{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;align-self:center}\n.segment{position:relative;height:4px;border-radius:99px;background:var(--track);overflow:hidden}\n.segment.done{background:var(--ok)}\n.segment.current{background:color-mix(in srgb,var(--ok) 30%,var(--track))}\n.segment.current::before{content:'';position:absolute;inset:0;border-radius:inherit;background:linear-gradient(90deg,transparent,var(--ok) 45%,var(--ok) 55%,transparent);animation:sweep 1.9s cubic-bezier(.45,.05,.3,1) infinite}\n.late .segment.current{background:color-mix(in srgb,var(--warn-fill) 30%,var(--track))}\n.late .segment.current::before{background:linear-gradient(90deg,transparent,var(--warn-fill) 45%,var(--warn-fill) 55%,transparent)}\n.cancelled .segment.done{background:var(--faint)}\n\n/* ---------- Courier ---------- */\n.courier{position:relative;display:flex;align-items:center;gap:7px;min-width:0}\n.courier-avatar{width:22px;height:22px}\n.courier-avatar svg{width:14px;height:14px}\n.vehicle-badge{position:absolute;left:13px;top:50%;margin-top:2px;width:14px;height:14px;display:grid;place-items:center;border-radius:50%;background:var(--bg);color:var(--text-2);box-shadow:0 0 0 1.5px var(--bg),0 0 0 2.5px var(--line)}\n.vehicle-badge svg{width:10px;height:10px}\n.courier-text{display:flex;flex-direction:column;min-width:0;flex:0 1 auto}\n#driver-name{font-weight:620;font-size:12.5px;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n#driver-state{font-size:12px;line-height:15px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n.courier-facts{display:flex;align-items:center;gap:8px;flex:none;color:var(--muted);font-size:12px;white-space:nowrap}\n.fact{display:inline-flex;align-items:center;gap:3px;font-variant-numeric:tabular-nums}\n.fact-icon svg,.fact>svg{width:13px;height:13px}\n\n/* ---------- Delivery code ---------- */\n.code{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;color:var(--accent-ink)}\n.code-label{display:flex;align-items:center;gap:7px;min-width:0}\n.code-label svg{width:15px;height:15px;color:var(--accent)}\n.code-label b{display:block;font-size:12.5px;line-height:16px;font-weight:620;color:var(--text)}\n.code-label small{display:block;font-size:11.5px;line-height:15px;color:var(--muted)}\n.digits{display:flex;gap:4px;font:750 16px/1 var(--font-display);font-variant-numeric:tabular-nums;color:var(--text)}\n.digit{display:grid;place-items:center;width:24px;height:30px;border-radius:7px;background:var(--bg);box-shadow:inset 0 0 0 1px var(--line)}\n\n/* ---------- Notice ---------- */\n.notice{display:flex;align-items:center;gap:7px;min-width:0;border-radius:9px;background:var(--warn-soft);color:var(--warn)}\n.notice[data-tone=info]{background:var(--info-soft);color:var(--muted)}\n.notice-icon svg{width:14px;height:14px}\n.notice.busy .notice-icon svg{animation:spin 1s linear infinite}\n.notice-text{flex:1 1 auto;min-width:0;font-size:12px;line-height:15px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n.notice-action{flex:none;height:22px;padding:0 9px;border-radius:6px;background:var(--bg);color:var(--accent-ink);font-size:12px;font-weight:650;box-shadow:0 0 0 1px var(--line),0 1px 2px rgba(0,0,0,.06);transition:transform .15s}\n.notice-action:hover{transform:translateY(-1px)}\n.notice-action:active{transform:none}\n\n/* ---------- Footer: freshness and actions ---------- */\n.meta{display:flex;align-items:center;gap:6px;min-width:0;font-size:11.5px;line-height:15px;color:var(--muted);white-space:nowrap}\n.meta span{overflow:hidden;text-overflow:ellipsis}\n.live-dot{flex:none;width:6px;height:6px;border-radius:50%;background:var(--ok)}\n.meta[data-live=ok] .live-dot{animation:live 2.4s ease-in-out infinite}\n.meta[data-live=busy] .live-dot{background:var(--accent);animation:live .8s ease-in-out infinite}\n.meta[data-live=paused] .live-dot{background:var(--warn-fill)}\n.meta[data-live=done] .live-dot{background:var(--faint)}\n.actions{display:flex;align-items:center;gap:2px;justify-content:flex-end}\n.icon-btn{position:relative;display:grid;place-items:center;width:26px;height:26px;border-radius:8px;color:var(--muted);transition:background-color .15s,color .15s}\n.icon-btn:hover:not(:disabled){background:var(--surface);color:var(--text)}\n.icon-btn:active:not(:disabled){background:var(--surface-2)}\n.icon-btn:disabled{opacity:.38}\n.icon-btn svg{width:15px;height:15px}\n.brand-btn .ifood-mark{width:17px;height:17px;color:var(--accent)}\n.icon-btn .ring{position:absolute;inset:0;width:26px;height:26px;transform:rotate(-90deg);pointer-events:none}\n.ring circle{fill:none;stroke-width:1.5}\n.ring-fill{stroke:var(--accent);opacity:.42;stroke-dasharray:100;stroke-dashoffset:100;stroke-linecap:round}\n.ring-btn:not(.counting) .ring-fill,.ring-btn:disabled .ring-fill{opacity:0}\n.refreshing .refresh-icon{animation:spin .9s linear infinite}\n\n/* ---------- Settings popover (expanded) ---------- */\n.popover{position:absolute;right:12px;bottom:46px;z-index:5;width:250px;display:grid;gap:10px;padding:11px 12px 12px;border-radius:14px;background:var(--elevated);box-shadow:var(--shadow);animation:pop .16s cubic-bezier(.2,.8,.2,1)}\n.setting{display:grid;gap:5px}\n.setting-label{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}\n.segmented{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:2px;padding:2px;border-radius:9px;background:var(--surface)}\n.segmented button{height:26px;border-radius:7px;font-size:12px;font-weight:600;color:var(--muted);transition:background-color .15s,color .15s}\n.segmented button:hover{color:var(--text)}\n.segmented [aria-checked=true]{background:var(--bg);color:var(--text);box-shadow:0 1px 2px rgba(0,0,0,.12),0 0 0 1px var(--line)}\n\n/* =====================================================================\n   Compact — status · arrival / progress / courier · code · actions\n   ===================================================================== */\n[data-mode=compact] .pip{height:100vh;grid-template-columns:32px minmax(0,1fr) auto auto;grid-template-rows:34px 4px 26px;column-gap:9px;row-gap:9px;padding:8px 8px 8px 11px;align-content:center}\n[data-mode=compact] .badge{grid-area:1/1}\n[data-mode=compact] .headline{grid-area:1/2/2/4}\n[data-mode=compact] .eta{grid-area:1/4}\n[data-mode=compact] .segments{grid-area:2/1/3/5}\n[data-mode=compact] .courier,[data-mode=compact] .notice,[data-mode=compact] .meta{grid-area:3/1/4/3;align-self:center}\n[data-mode=compact] .code{grid-area:3/3}\n[data-mode=compact] .bar{display:contents}\n[data-mode=compact] .actions{grid-area:3/4;justify-self:end}\n[data-mode=compact] .detail,[data-mode=compact] .steps,[data-mode=compact] #settings,[data-mode=compact] .popover,\n[data-mode=compact] #driver-state,[data-mode=compact] #vehicle-fact,[data-mode=compact] .code-label span{display:none}\n/* Notices replace the store line; the bottom strip keeps only the action. */\n[data-mode=compact].has-issue .identity{display:none}\n[data-mode=compact].has-issue .headline-note{display:flex}\n[data-mode=compact]:not(.has-action) .notice{display:none}\n[data-mode=compact] .notice .notice-text{display:none}\n[data-mode=compact].has-courier .meta,[data-mode=compact].has-action .meta,[data-mode=compact].has-action .courier{display:none}\n[data-mode=compact] .courier{padding-left:1px}\n[data-mode=compact] .courier-facts{gap:0;margin-left:-3px}\n[data-mode=compact] #distance-fact{font-size:12px}\n[data-mode=compact] #distance-fact::before{content:'·';margin:0 4px 0 0;color:var(--faint)}\n[data-mode=compact] #distance-fact>svg{display:none}\n[data-mode=compact].tight-courier #distance-fact{display:none}\n[data-mode=compact] .code{height:24px;padding:0 8px 0 7px;gap:5px;border-radius:8px;background:var(--accent-soft)}\n[data-mode=compact] .code-label svg{width:13px;height:13px}\n[data-mode=compact] .digits{gap:0;font-size:14px;letter-spacing:.14em;color:var(--accent-ink);margin-right:-.14em}\n[data-mode=compact] .digit{width:auto;height:auto;background:none;box-shadow:none}\n[data-mode=compact].long-code .digits{letter-spacing:.06em;margin-right:-.06em}\n[data-mode=compact] .notice{height:26px;padding:0 3px 0 7px;gap:6px;justify-self:start}\n[data-mode=compact] .meta{padding-left:2px}\n[data-mode=compact] .identity,[data-mode=compact] .headline-note{margin-top:0}\n[data-mode=compact].terminal .segments{opacity:.9}\n\n/* =====================================================================\n   Expanded — the compact header grown into a small detail card\n   ===================================================================== */\n[data-mode=full] .pip{grid-template-columns:40px minmax(0,1fr) auto;column-gap:12px;row-gap:12px;padding:14px 14px 10px}\n[data-mode=full] .badge{grid-column:1;width:40px;height:40px;border-radius:12px}\n[data-mode=full] .badge-icon svg{width:21px;height:21px}\n[data-mode=full] .store-avatar{width:20px;height:20px;right:-6px;bottom:-6px}\n[data-mode=full] .store-avatar svg{width:12px;height:12px}\n[data-mode=full] .headline{grid-column:2}\n[data-mode=full] .status{font-size:15px;line-height:19px;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}\n[data-mode=full] .identity{font-size:12.5px;margin-top:2px}\n[data-mode=full] .eta{grid-column:3}\n[data-mode=full] #eta{font-size:22px;line-height:26px}\n[data-mode=full] .eta.range #eta{font-size:18px;line-height:24px}\n[data-mode=full] #eta-caption{font-size:11.5px;margin-top:2px}\n[data-mode=full] .detail{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:5px 8px;margin-top:-3px;font-size:12px;line-height:16px;color:var(--muted)}\n[data-mode=full]:not(.has-detail) .detail{display:none}\n.detail-text:empty,.tags:empty{display:none}\n.tags{display:flex;flex-wrap:wrap;gap:4px}\n.tag{padding:2px 8px;border-radius:99px;font-size:11.5px;line-height:15px;background:var(--info-soft);color:var(--text-2)}\n.tag[data-tone=warn]{background:var(--warn-soft);color:var(--warn)}\n[data-mode=full] .segments{grid-column:1/-1;gap:6px}\n[data-mode=full] .segment{height:5px}\n[data-mode=full] .steps{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:-6px;padding:0;list-style:none}\n.step{display:flex;flex-direction:column;min-width:0;color:var(--faint)}\n.step-label{font-size:12px;line-height:16px;font-weight:550;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n.step-time{font-size:11.5px;line-height:15px;color:var(--muted);font-variant-numeric:tabular-nums;min-height:15px}\n.step.done{color:var(--text-2)}\n.step.current{color:var(--text)}\n.step.current .step-label{font-weight:680}\n.late .step.current .step-label{color:var(--warn)}\n.cancelled .step{color:var(--faint)}\n[data-mode=full] .courier{grid-column:1/-1;gap:10px;padding:8px 10px;border-radius:12px;background:var(--surface)}\n[data-mode=full] .courier-avatar{width:34px;height:34px}\n[data-mode=full] .courier-avatar svg{width:19px;height:19px}\n[data-mode=full] .vehicle-badge{display:none}\n[data-mode=full] .courier-text{flex:1 1 auto}\n[data-mode=full] #driver-name{font-size:13.5px;line-height:17px}\n[data-mode=full] .courier-facts{flex-direction:column;align-items:flex-end;gap:1px;font-size:12px;line-height:16px}\n[data-mode=full] .code{grid-column:1/-1;padding:8px 8px 8px 11px;border-radius:12px;background:var(--accent-soft)}\n[data-mode=full].long-code .digit{width:21px}\n[data-mode=full] .notice{grid-column:1/-1;padding:7px 6px 7px 10px}\n[data-mode=full] .notice-text{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}\n[data-mode=full] .bar{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:8px;margin-top:-2px;border-top:1px solid var(--line)}\n\n/* Progressive fit when later events outgrow an expanded window (Chromium\n   resizes a PiP only during a click). Cumulative levels, set by view.js;\n   the next click inside the window restores its natural height. */\n[data-mode=full].fit-1 .step-time,[data-mode=full].fit-1 .code-label small{display:none}\n[data-mode=full].fit-2 .detail{display:none}\n[data-mode=full].fit-3 #driver-state{display:none}\n[data-mode=full].fit-3 .pip{row-gap:9px;padding-top:11px}\n[data-mode=full].fit-4 .steps{display:none}\n[data-mode=full].fit-4 .courier,[data-mode=full].fit-4 .code{padding-top:5px;padding-bottom:5px}\n/* Last level: courier and code share one strip, as in the compact window. */\n[data-mode=full].fit-5 .courier{grid-column:1/3;padding:0;background:none}\n[data-mode=full].fit-5 .courier-avatar{width:24px;height:24px}\n[data-mode=full].fit-5 .courier-facts{flex-direction:row;gap:6px}\n[data-mode=full].fit-5 #vehicle-fact{display:none}\n[data-mode=full].fit-5 .code{grid-column:3;height:26px;padding:0 8px;border-radius:8px}\n[data-mode=full].fit-5 .code-label span{display:none}\n[data-mode=full].fit-5 .digits{gap:0;font-size:14px;letter-spacing:.12em;color:var(--accent-ink)}\n[data-mode=full].fit-5 .digit{width:auto;height:auto;background:none;box-shadow:none}\n[data-mode=full].fit-5:not(.has-courier) .code{grid-column:1/-1;justify-self:start}\n\n/* ---------- Motion ---------- */\n.swap{animation:swap .32s cubic-bezier(.2,.8,.2,1)}\n.detail,.courier,.code,.notice,.tag{animation:appear .35s cubic-bezier(.2,.8,.2,1)}\n@keyframes swap{from{opacity:0;transform:translateY(4px)}}\n@keyframes appear{from{opacity:0;transform:translateY(3px)}}\n@keyframes pop{from{opacity:0;transform:translateY(4px) scale(.97)}}\n@keyframes sweep{from{transform:translateX(-100%)}to{transform:translateX(100%)}}\n@keyframes badge-pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,currentColor 32%,transparent)}70%,100%{box-shadow:0 0 0 7px transparent}}\n@keyframes live{0%,100%{opacity:1}50%{opacity:.35}}\n@keyframes ride{0%,100%{transform:translateX(-1px)}50%{transform:translateX(1.5px)}}\n@keyframes hop{0%,100%{transform:translateY(0)}40%{transform:translateY(-2px)}}\n@keyframes draw{to{stroke-dashoffset:0}}\n@keyframes ring-countdown{from{stroke-dashoffset:100}to{stroke-dashoffset:0}}\n@keyframes spin{to{transform:rotate(360deg)}}\n@media (prefers-reduced-motion:reduce){\n  *,*::before,*::after{animation:none!important;transition:none!important}\n  [data-stage=delivered] .badge-icon .draw{stroke-dashoffset:0}\n  .ring-fill{opacity:0}\n}\n";
 },
 function(module,exports,require){
 const {message} = require(3);
@@ -1248,7 +1558,7 @@ module.exports = function createLauncher({state,HOST_ID,tx,openOrClosePip}) {
     state.host.style.cssText = 'position:fixed;right:22px;bottom:22px;z-index:2147483647;';
     const shadow = state.host.attachShadow({ mode:'open' });
     const style = document.createElement('style');
-    style.textContent = require(19);
+    style.textContent = require(22);
     shadow.append(style);
     const widget = document.createElement('div');
     widget.className = 'widget';
@@ -1258,7 +1568,7 @@ module.exports = function createLauncher({state,HOST_ID,tx,openOrClosePip}) {
     state.launchButton = document.createElement('button');
     state.launchButton.type = 'button';
     state.launchButton.title = tx("ui_open_ifood_order_in_picture_in_picture");
-    state.launchButton.innerHTML = `<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="15" rx="3"/><rect x="11" y="11" width="8" height="6" rx="1" fill="currentColor" stroke="none"/></svg><span>${tx('ui_order_mini_window')}</span>`;
+    state.launchButton.innerHTML = `<span class="glyph"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="3.5"/><rect x="11.5" y="11.5" width="7" height="5.5" rx="1.5" fill="currentColor" stroke="none"/></svg></span><span class="label">${tx('ui_order_mini_window')}</span><i class="dot" aria-hidden="true"></i>`;
     state.launchButton.addEventListener('click', openOrClosePip);
     widget.append(state.feedback,state.launchButton);
     shadow.append(widget);
@@ -1280,7 +1590,7 @@ module.exports = function createLauncher({state,HOST_ID,tx,openOrClosePip}) {
     state.launchButton.classList.toggle('is-open',opened);
     const text = tx(opened ? "ui_close_mini_window" : "ui_order_mini_window");
     state.launchButton.title = tx("ui_open_ifood_order_in_picture_in_picture");
-    const span = state.launchButton.querySelector('span');
+    const span = state.launchButton.querySelector('.label');
     if (span.textContent !== text) span.textContent = text;
   }
 
@@ -1290,7 +1600,7 @@ module.exports = function createLauncher({state,HOST_ID,tx,openOrClosePip}) {
 
 },
 function(module,exports,require){
-module.exports = ":host {font-family:system-ui,-apple-system,BlinkMacSystemFont,\"Segoe UI\",sans-serif;}\n.widget {display:flex;flex-direction:column;align-items:flex-end;gap:7px;}\nbutton {appearance:none;border:0;border-radius:999px;padding:13px 18px;display:flex;align-items:center;\n  gap:9px;background:#ea1d2c;color:white;font:700 13px/1.1 system-ui,sans-serif;\n  box-shadow:0 7px 26px rgba(22,29,42,.24);cursor:pointer;transition:transform .15s,background .15s;}\nbutton:hover {background:#cf1524;transform:translateY(-2px);}\nbutton:focus-visible {outline:3px solid #172b4d;outline-offset:3px;}\nbutton.is-open {background:#242b3b;}\n.feedback {max-width:280px;display:none;background:#18212d;color:#fff;font-size:12px;\n  line-height:1.4;padding:9px 12px;border-radius:9px;box-shadow:0 8px 20px #1113;}\n.feedback:not(:empty) {display:block;}\n";
+module.exports = ":host{font-family:\"Segoe UI Variable Text\",\"Segoe UI\",system-ui,-apple-system,BlinkMacSystemFont,sans-serif}\n.widget{display:flex;flex-direction:column;align-items:flex-end;gap:8px}\nbutton{appearance:none;border:0;border-radius:999px;padding:0 16px 0 12px;height:44px;display:flex;align-items:center;gap:9px;\n  background:#ea1d2c;color:#fff;font-family:inherit;font-weight:650;font-size:13.5px;line-height:1;letter-spacing:-.005em;cursor:pointer;\n  box-shadow:0 8px 24px rgba(234,29,44,.28),0 2px 6px rgba(20,20,30,.16);transition:transform .18s cubic-bezier(.2,.8,.2,1),background-color .18s,box-shadow .18s}\nbutton:hover{background:#d41725;transform:translateY(-2px);box-shadow:0 12px 28px rgba(234,29,44,.32),0 3px 8px rgba(20,20,30,.16)}\nbutton:active{transform:translateY(0)}\nbutton:focus-visible{outline:3px solid #17171b;outline-offset:3px}\n.glyph{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:rgba(255,255,255,.18)}\n.glyph svg{width:17px;height:17px}\n.dot{display:none;width:7px;height:7px;border-radius:50%;background:#35c97b;box-shadow:0 0 0 0 rgba(53,201,123,.6);animation:pulse 2.2s ease-out infinite}\nbutton.is-open{background:#1b1b20;box-shadow:0 8px 24px rgba(20,20,30,.3)}\nbutton.is-open:hover{background:#2a2a31}\nbutton.is-open .dot{display:block}\nbutton.is-open .glyph{background:rgba(255,255,255,.1)}\n.feedback{max-width:280px;display:none;background:#1b1b20;color:#fff;font-size:12.5px;line-height:1.4;padding:9px 12px;border-radius:12px;box-shadow:0 10px 26px rgba(20,20,30,.24)}\n.feedback:not(:empty){display:block}\n@keyframes pulse{70%,100%{box-shadow:0 0 0 7px rgba(53,201,123,0)}}\n@media (prefers-reduced-motion:reduce){button,.dot{transition:none;animation:none}}\n";
 }];
 const cache={};
 function require(id){if(cache[id])return cache[id].exports;const module=cache[id]={exports:{}};modules[id](module,module.exports,require);return module.exports;}

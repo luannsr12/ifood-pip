@@ -1,21 +1,4 @@
 {
-  "pip_eta_late": {
-    "message": "Atrasado"
-  },
-  "pip_eta_minutes": {
-    "message": "~ $count$ minutos",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      }
-    }
-  },
-  "pip_estimated_arrival": {
-    "message": "Chegada estimada"
-  },
-  "ui_update_failed": {
-    "message": "Falha na atualização"
-  },
   "extensionName": {
     "message": "iFood PiP — Pedido em Mini Janela"
   },
@@ -85,17 +68,8 @@
   "ui_checking_order_updates": {
     "message": "Consultando eventos do pedido…"
   },
-  "ui_your_order_is_being_prepared_for_delivery": {
-    "message": "O pedido está sendo preparado e logo sairá para entrega"
-  },
   "ui_ifood_order": {
     "message": "Pedido iFood"
-  },
-  "ui_order": {
-    "message": "Pedido"
-  },
-  "ui_live_order_tracking": {
-    "message": "Acompanhamento ao vivo"
   },
   "ui_your_order_ifood_pip": {
     "message": "Seu pedido · iFood PiP"
@@ -128,10 +102,7 @@
     "message": "Não foi possível atualizar agora. Aguardando o iFood."
   },
   "ui_refresh_paused_open_order": {
-    "message": "Consultas pausadas. Abra o pedido no iFood e atualize a página."
-  },
-  "ui_preparation_started_at": {
-    "message": "Início do preparo"
+    "message": "Pausado após 4 falhas"
   },
   "ui_your_order_has_been_delivered": {
     "message": "Seu pedido foi entregue."
@@ -156,12 +127,6 @@
   },
   "ui_order_delayed": {
     "message": "Pedido atrasado"
-  },
-  "ui_the_expected_time_has_passed": {
-    "message": "O horário previsto já passou"
-  },
-  "ui_waiting_for_an_updated_ifood_estimate": {
-    "message": "Aguardando nova previsão do iFood"
   },
   "ui_delivery_window": {
     "message": "Previsão de entrega"
@@ -193,20 +158,11 @@
   "ui_not_enough_trip_data_for_an_estimate": {
     "message": "Sem dados suficientes para estimar o trajeto"
   },
-  "ui_estimated_trip_time_exceeded": {
-    "message": "Tempo estimado de trajeto ultrapassado"
-  },
-  "ui_local_route_and_vehicle_estimate": {
-    "message": "Estimativa local por percurso e veículo"
-  },
   "ui_local_estimate_geographic_distance_1_3": {
     "message": "Estimativa local · distância geográfica × 1,3"
   },
   "ui_local_estimate_route_distance": {
     "message": "Estimativa local · distância do percurso"
-  },
-  "ui_order_status": {
-    "message": "Andamento do pedido"
   },
   "ui_order_progress": {
     "message": "Etapas do pedido"
@@ -235,9 +191,6 @@
   "ui_delivering_your_order": {
     "message": "Responsável pela sua entrega"
   },
-  "ui_courier": {
-    "message": "Entregador"
-  },
   "ui_motorbike": {
     "message": "Moto"
   },
@@ -252,9 +205,6 @@
   },
   "ui_share_when_receiving_your_order": {
     "message": "Informe ao receber o pedido"
-  },
-  "ui_refresh": {
-    "message": "Atualizar"
   },
   "ui_view_order": {
     "message": "Ver pedido"
@@ -290,14 +240,6 @@
       }
     }
   },
-  "order_route_late": {
-    "message": "Há $count$ min além da estimativa",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      }
-    }
-  },
   "order_by": {
     "message": "Até $time$",
     "placeholders": {
@@ -325,25 +267,6 @@
       },
       "time": {
         "content": "$3"
-      }
-    }
-  },
-  "order_number": {
-    "message": "Pedido $number$",
-    "placeholders": {
-      "number": {
-        "content": "$1"
-      }
-    }
-  },
-  "order_updated": {
-    "message": "Evento $event$ · consulta $time$",
-    "placeholders": {
-      "event": {
-        "content": "$1"
-      },
-      "time": {
-        "content": "$2"
       }
     }
   },
@@ -433,44 +356,6 @@
   "pip_status_waiting_for_an_order_update": {
     "message": "Aguardando novidades"
   },
-  "pip_eta_minutes_one": {
-    "message": "~ $count$ minuto",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      }
-    }
-  },
-  "pip_checked_at": {
-    "message": "Evento: $time$",
-    "placeholders": {
-      "time": {
-        "content": "$1"
-      }
-    }
-  },
-  "pip_route_arrival": {
-    "message": "Chega em ~ $count$ minutos",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      }
-    }
-  },
-  "pip_route_arrival_one": {
-    "message": "Chega em ~ $count$ minuto",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      }
-    }
-  },
-  "ui_ifood_requested_a_new_verification": {
-    "message": "iFood pediu verificação"
-  },
-  "ui_ifood_session_needs_renewal": {
-    "message": "Sessão do iFood expirou"
-  },
   "ui_ifood_updated_estimate": {
     "message": "Previsão atualizada pelo iFood"
   },
@@ -501,5 +386,154 @@
         "content": "$1"
       }
     }
+  },
+  "ui_updating": {
+    "message": "Atualizando…"
+  },
+  "ui_tracking_finished": {
+    "message": "Acompanhamento encerrado"
+  },
+  "ui_updates_paused": {
+    "message": "Atualizações pausadas"
+  },
+  "pip_updated_at": {
+    "message": "Atualizado às $time$",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "pip_last_event_at": {
+    "message": "Último evento às $time$",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "pip_next_check_in": {
+    "message": "próxima consulta em $count$ s",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "pip_minutes_short": {
+    "message": "~$count$ min",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "pip_minutes": {
+    "message": "$count$ min",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "pip_late_by": {
+    "message": "atrasado $count$ min",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "pip_caption_tomorrow": {
+    "message": "previsão · amanhã"
+  },
+  "pip_caption_window": {
+    "message": "previsão"
+  },
+  "pip_caption_ifood": {
+    "message": "previsão do iFood"
+  },
+  "pip_caption_arrives_at": {
+    "message": "chega ~$time$",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "pip_caption_other_delivery": {
+    "message": "outra entrega antes"
+  },
+  "pip_caption_longer_route": {
+    "message": "trajeto mais longo"
+  },
+  "pip_now": {
+    "message": "agora"
+  },
+  "pip_caption_arriving": {
+    "message": "chegando"
+  },
+  "pip_caption_on_route": {
+    "message": "em rota"
+  },
+  "pip_caption_late": {
+    "message": "de atraso"
+  },
+  "pip_caption_courier_here": {
+    "message": "chegou"
+  },
+  "pip_caption_delivered": {
+    "message": "entregue"
+  },
+  "pip_caption_no_estimate": {
+    "message": "sem previsão"
+  },
+  "ui_reconnecting_to_ifood": {
+    "message": "Reconectando ao iFood…"
+  },
+  "ui_reload_the_order_page_to_continue": {
+    "message": "Recarregue o pedido"
+  },
+  "ui_reload": {
+    "message": "Recarregar"
+  },
+  "ui_reload_closes_the_mini_window": {
+    "message": "Recarrega a página do pedido. A mini janela fecha; reabra pelo botão na página."
+  },
+  "ui_ifood_requested_a_new_verification": {
+    "message": "iFood pediu verificação"
+  },
+  "ui_ifood_session_needs_renewal": {
+    "message": "Sessão do iFood expirou"
+  },
+  "ui_reconnect": {
+    "message": "Reconectar"
+  },
+  "ui_reconnect_hint": {
+    "message": "Traz a página do pedido para a frente para o iFood renovar a sessão"
+  },
+  "ui_theme": {
+    "message": "Tema"
+  },
+  "ui_theme_auto": {
+    "message": "Sistema"
+  },
+  "ui_theme_light": {
+    "message": "Claro"
+  },
+  "ui_theme_dark": {
+    "message": "Escuro"
+  },
+  "ui_settings": {
+    "message": "Ajustes"
+  },
+  "pip_caption_estimated": {
+    "message": "chegada estimada"
+  },
+  "pip_paused": {
+    "message": "Pausado"
+  },
+  "pip_finished": {
+    "message": "Encerrado"
   }
 }

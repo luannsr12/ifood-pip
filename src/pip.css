@@ -1,156 +1,253 @@
-:root{color-scheme:light;font:14px/1.4 Arial,Helvetica,sans-serif;color:#3e3e3e;background:#f5f5f5;--red:#ea1d2c;--progress-green:#3bb273}
-*{box-sizing:border-box}html,body{margin:0;min-width:240px;height:100%;overflow:hidden;background:#fff}button{font:inherit;cursor:pointer}button:focus-visible,select:focus-visible{outline:2px solid var(--red);outline-offset:1px}svg{width:20px;height:20px;flex:none}[hidden]{display:none!important}
-.shell{margin:0;padding:8px;height:100dvh;background:#fff;border:0;border-radius:0;display:flex;flex-direction:column;gap:6px}
-.merchant{display:flex;align-items:center;gap:8px}.merchant>div:nth-child(2){min-width:0;flex:1}.merchant strong{display:block;max-width:235px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-weight:600}
-.avatar{width:28px;height:28px;border-radius:4px;background:#f5f5f5;display:grid;place-items:center;overflow:hidden;flex:none;color:#8a8a8a}.avatar img{width:100%;height:100%;object-fit:cover}.micro{font-size:9px;color:#717171;margin-top:1px}.ifood-mark{width:25px;height:25px;color:var(--red);margin-left:5px}
-.hero{position:relative;padding-left:22px}.eta-clock{position:absolute;left:0;top:4px;color:var(--red)}.eta-clock svg{width:15px;height:15px}.eta{font-size:24px;line-height:1.1;font-weight:700;letter-spacing:-.5px;margin:0 0 3px}.eta-detail{font-size:11px;color:#717171}.eta-source{font-size:8px;line-height:1.2;color:#8d8d8d;margin-top:2px}
-.journey{padding:8px;background:#fafafa;border:1px solid #f0f0f0;border-radius:9px}.status-head{display:flex;align-items:center;gap:6px;margin-bottom:7px}.status-symbol{display:grid;place-items:center;width:22px;height:22px;border-radius:5px;background:#fff0f1;color:var(--red);flex:none}.status-symbol svg{width:15px;height:15px}.status-head h1{font-size:11px;font-weight:600;line-height:1.3;margin:0}
-.segments{display:flex;gap:4px}.segment{height:4px;border-radius:2px;background:#f2f2f2;flex:1;position:relative;overflow:hidden}.segment.done{background:var(--progress-green)}.segment.active:before{content:'';position:absolute;inset:0;border-radius:inherit;background:var(--progress-green);transform-origin:left center;animation:stage-fill 2s linear infinite}
-.steps{display:flex;justify-content:space-between;margin-top:4px;font-size:8px;color:#a6a6a6}.steps span{flex:1;text-align:center}.steps .current{color:#3e3e3e;font-weight:700}.steps .done{color:#717171}
-.driver{display:flex;align-items:center;gap:7px}.driver .avatar{width:27px;height:27px;border-radius:50%}.driver strong{font-size:11px;font-weight:600;display:block}.vehicle{display:flex;align-items:center;gap:3px;margin-left:auto;font-size:9px;color:#717171}.vehicle svg{width:13px;height:13px}
-.code{padding:7px 0;border-top:1px solid #f2f2f2;border-bottom:1px solid #f2f2f2;display:flex;align-items:center;justify-content:space-between;gap:8px}.code-label{display:flex;gap:4px;align-items:center;font-size:10px;font-weight:600}.code-label svg{width:12px;height:12px;color:var(--red)}.code small{display:block;font-size:8px;color:#717171;margin-top:1px}.digits{display:flex;gap:4px}.digit{display:grid;place-items:center;width:22px;height:25px;font-size:16px;font-weight:700;font-variant-numeric:tabular-nums;background:#f5f5f5;border-radius:3px}
-.notice{font-size:9px;line-height:1.4;color:#9b662c;background:#fff0d9;padding:5px 6px;border-radius:3px}.footer{display:flex;align-items:center;justify-content:space-between;min-height:21px;gap:4px}.updated{font-size:7px;color:#8d8d8d}.actions{display:flex;gap:5px}.action{display:flex;align-items:center;gap:3px;padding:3px 0 3px 3px;border:0;background:none;color:var(--red);font-size:8px}.action svg{width:12px;height:12px}.action:hover{background:#fff5f5}.action:disabled{opacity:.5;cursor:wait}.refreshing svg{animation:spin 1s linear infinite}
-.cancelled .segment.done{background:#a6a6a6}.has-issue .shell{gap:3px;padding:9px}
-.late .eta,.late .eta-clock{color:#ad6400}.late .segment.active:before{background:#d59118}
-.pre-dispatch .eta{font-size:28px;letter-spacing:-.7px}.eta-source:empty{display:none}
-.footer{margin-top:0;flex-shrink:0}.merchant strong{max-width:100%}
-.footer-meta{display:flex;align-items:center;gap:4px;min-width:0}.language{width:38px;flex:none;border:0;border-radius:3px;padding:2px 0;background:transparent;color:#717171;font:9px Arial,sans-serif;cursor:pointer}.language:hover{background:#f5f5f5}.language option{color:#3e3e3e;background:white}.updated{min-width:0}
-@keyframes stage-fill{from{transform:scaleX(0)}to{transform:scaleX(1)}}@keyframes spin{to{transform:rotate(360deg)}}
-@media(prefers-reduced-motion:reduce){*,*:before{animation:none!important;transition:none!important}}
-@media(max-height:320px){.shell{padding:8px;gap:6px}.has-issue .shell{padding:8px;gap:3px}}
-@media(max-height:280px){.shell{padding:8px;gap:5px}.eta{font-size:23px}.eta-detail{font-size:10px;line-height:1.2}.eta-source{font-size:7px}.merchant .avatar,.driver .avatar{height:24px;width:24px}.merchant strong,.driver strong,.micro{line-height:1.2}.code{padding:5px 0}.code-label{line-height:1.1}.code small{line-height:1.15}.digit{height:23px}.journey{padding:6px}.status-head{margin-bottom:5px}.footer{min-height:18px}}
-@media(max-width:300px){.shell{padding:8px;gap:6px}.eta{font-size:22px}.updated{max-width:105px;font-size:7px}.action{font-size:8px}.merchant strong{max-width:185px}.digit{width:20px}}
+/* iFood PiP 0.1 — one flat DOM, two layouts.
+   Compact: a notification-sized card (340 × 98) that never needs a resize.
+   Expanded: the same header grown downwards with timeline, courier and code.
+   Colors come from theme.js (light, dark, or the operating system's choice). */
 
-/* Shared controls and resilience when the browser refuses a resize. */
-:root{--muted:#717171;--surface:#fff}
-.shell{position:relative}.merchant{padding-right:27px}.merchant strong{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
-.mode-toggle{position:absolute;right:8px;top:8px;width:28px;height:28px;border:0;border-radius:5px;background:transparent;color:var(--muted);display:grid;place-items:center;padding:5px}
-.mode-toggle svg{width:17px;height:17px}.mode-toggle:hover{background:#f5f5f5;color:#3e3e3e}
-.driver>div{min-width:0}.driver strong{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.code{flex-wrap:wrap}
-.updated{overflow-wrap:anywhere}.language{min-height:24px}.action{min-height:24px}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;overflow:hidden;background:var(--bg)}
+body{
+  --font:"Segoe UI Variable Text","Segoe UI Variable","Segoe UI",-apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,Roboto,"Helvetica Neue",Arial,sans-serif;
+  --font-display:"Segoe UI Variable Display","Segoe UI Variable","Segoe UI",-apple-system,BlinkMacSystemFont,"SF Pro Display",Inter,Roboto,"Helvetica Neue",Arial,sans-serif;
+  font:13px/1.35 var(--font);color:var(--text);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;
+  min-width:240px
+}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;padding:0}
+button:disabled{cursor:default}
+:focus{outline:none}
+:focus-visible{outline:2px solid var(--accent);outline-offset:1px;border-radius:6px}
+svg{width:16px;height:16px;flex:none;display:block}
+[hidden]{display:none!important}
+.pip{position:relative;display:grid;align-content:start;min-height:100vh}
+.measuring .pip{min-height:0}
 
-.step-icon{display:inline-flex}
+/* ---------- Badge: stage icon with the store's avatar ---------- */
+.badge{position:relative;display:grid;place-items:center;width:32px;height:32px;border-radius:10px;background:var(--accent-soft);color:var(--accent);transition:background-color .3s,color .3s}
+.badge-icon svg{width:18px;height:18px}
+.badge.live::after{content:'';position:absolute;inset:0;border-radius:inherit;animation:badge-pulse 2.8s ease-out infinite;pointer-events:none}
+.avatar{display:grid;place-items:center;overflow:hidden;flex:none;background:var(--surface-2);color:var(--muted);border-radius:50%}
+.avatar img{width:100%;height:100%;object-fit:cover;display:block}
+.store-avatar{position:absolute;right:-5px;bottom:-5px;width:17px;height:17px;box-shadow:0 0 0 2px var(--bg)}
+.store-avatar svg{width:11px;height:11px}
+[data-tone=late] .badge{background:var(--warn-soft);color:var(--warn)}
+[data-tone=success] .badge{background:var(--ok-soft);color:var(--ok)}
+[data-tone=cancelled] .badge,[data-tone=idle] .badge{background:var(--surface);color:var(--muted)}
+[data-stage=shipping] .badge-icon svg{animation:ride 1.6s ease-in-out infinite}
+[data-stage=arriving] .badge-icon svg{animation:hop 1.4s ease-in-out infinite}
+[data-stage=delivered] .badge-icon .draw{stroke-dasharray:24;stroke-dashoffset:24;animation:draw .55s .1s cubic-bezier(.65,0,.35,1) forwards}
 
-/* Compact composition: identity / status + arrival / timeline / utilities.
-   The journey's children join this grid; no nested panel or global card. */
-/* One headline rule for every compact event, from creation to completion. */
+/* ---------- Headline ---------- */
+.headline{min-width:0;align-self:center}
+.status{font:650 14.5px/18px var(--font-display);letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.identity{display:flex;align-items:baseline;gap:5px;min-width:0;font-size:12px;line-height:16px;color:var(--muted);margin-top:1px}
+.store{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text-2);font-weight:550}
+.number{flex:none;white-space:nowrap;font-variant-numeric:tabular-nums}
+.number:empty{display:none}
+.number::before{content:'·';margin-right:5px;color:var(--faint)}
+.headline-note{display:none;align-items:center;gap:4px;min-width:0;font-size:12px;line-height:16px;margin-top:1px;color:var(--warn);font-weight:550}
+.headline-note span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.headline-note svg{width:13px;height:13px}
+.headline-note[data-tone=info]{color:var(--muted)}
+.headline-note.busy svg{animation:spin 1s linear infinite}
 
-/* Expanded type scale: primary 24/16/14 px, secondary 12/11 px. */
-[data-mode="full"] .shell{display:flex;flex-direction:column;padding:8px;gap:5px}
-[data-mode="full"] .merchant strong{font-size:14px;line-height:18px}
-[data-mode="full"] .micro{font-size:11px;line-height:14px}
-[data-mode="full"] .merchant .avatar{width:30px;height:30px}
-[data-mode="full"] .hero{display:block;padding-left:22px}
-[data-mode="full"] .eta{font-size:24px;line-height:28px;margin:0 0 3px}
-[data-mode="full"] .eta-detail{font-size:12px;line-height:16px;color:#666;white-space:nowrap}
-[data-mode="full"] .eta-detail:empty{display:none}
-[data-mode="full"] .journey{padding:7px}
-[data-mode="full"] .status-head{margin-bottom:6px}
-[data-mode="full"] .status-head>div:nth-child(2){flex:1;min-width:0}
-[data-mode="full"] .status-head h1{font-size:14px;line-height:20px}
-[data-mode="full"] .status-symbol{width:24px;height:24px}
-[data-mode="full"] .driver{min-height:34px}
-[data-mode="full"] .driver strong{font-size:14px;line-height:18px}
-[data-mode="full"] .vehicle{font-size:11px}
-[data-mode="full"] .code{flex-direction:row;align-items:center;padding:5px 0;gap:8px;margin-bottom:6px;border-top:1px solid #eee;border-bottom:1px solid #eee}
-[data-mode="full"] .code-label{font-size:12px;line-height:16px}
-[data-mode="full"] .code small{display:block;font-size:11px;line-height:14px}
-[data-mode="full"] .digit{width:22px;height:28px;font-size:18px}
-[data-mode="full"] .delivery-window{flex:none;margin-left:auto;color:#555;white-space:nowrap}
-[data-mode="full"] .delivery-window strong{font-size:14px;font-weight:500;line-height:20px;font-variant-numeric:tabular-nums}
-[data-mode="full"] .notice{display:block;font-size:11px;line-height:14px;padding:4px 6px}
-[data-mode="full"] .footer{min-height:28px;gap:5px}
-[data-mode="full"] .footer-meta{gap:4px}
-[data-mode="full"] .updated{font-size:11px;line-height:14px;max-width:140px;overflow-wrap:normal}
-[data-mode="full"] .language{font-size:11px;min-height:28px}
-[data-mode="full"] .action{font-size:11px;min-height:28px}
-[data-mode="full"] .actions{gap:6px}
-/* New events can arrive without a resize gesture. Keep the same readable
-   type sizes, sharing rows and prioritizing the latest details when needed. */
-[data-mode="full"].constrained .shell{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-auto-rows:min-content;align-content:start;padding:6px;gap:2px 8px}
-[data-mode="full"].constrained .merchant{grid-area:1/1/2/3}
-[data-mode="full"].constrained .hero{grid-area:2/1/3/3;display:flex;align-items:baseline;flex-wrap:wrap;gap:0 7px}
-[data-mode="full"].constrained .eta{margin:0}
-[data-mode="full"].constrained .journey{grid-area:3/1/4/3;padding:5px 6px}
-[data-mode="full"].constrained .status-head{margin-bottom:4px}
-[data-mode="full"].constrained .driver{grid-area:4/1;min-width:0;min-height:34px}
-[data-mode="full"].constrained .vehicle{display:none}
-[data-mode="full"].constrained .code{grid-area:4/2;border:0;padding:0;flex-direction:column;gap:2px;align-items:flex-end}
-[data-mode="full"].constrained .code small{display:none}
-[data-mode="full"].constrained .digit{height:22px;width:18px;font-size:16px}
-[data-mode="full"].constrained .notice{grid-area:5/1/6/3}
-[data-mode="full"].constrained .footer{grid-area:6/1/7/3}
-/* Compact status has its own full-width headline, with utilities below it. */
-.code-label svg{color:var(--red);stroke-width:1.6}
+/* ---------- Arrival ---------- */
+.eta{display:flex;flex-direction:column;align-items:flex-end;justify-content:center;text-align:right;min-width:0;white-space:nowrap;align-self:center}
+#eta{font:720 17px/19px var(--font-display);letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+#eta-caption{font-size:11px;line-height:14px;color:var(--muted);margin-top:1px}
+#eta:empty,#eta-caption:empty{display:none}
+.eta[data-tone=late] #eta,.eta[data-tone=late] #eta-caption{color:var(--warn)}
+.eta[data-tone=soft] #eta-caption{color:var(--warn)}
+.eta[data-tone=success] #eta{color:var(--ok)}
+.cancelled .eta{display:none}
 
-/* Compact: status/time, merchant/order, bars, optional fixed courier cells. */
-[data-mode="compact"] .shell{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) 74px;grid-template-rows:40px 34px 4px 32px;gap:5px;padding:8px;min-height:0;align-content:start}
-[data-mode="compact"] .journey{display:contents}
-[data-mode="compact"] .status-head{grid-area:1/1/2/5;margin:0;gap:5px;min-width:0;align-self:center}
-[data-mode="compact"] .status-head>div:nth-child(2){min-width:0}
-[data-mode="compact"] .status-head h1{font-size:20px;line-height:26px;white-space:nowrap;margin:0;font-weight:600}
-[data-mode="compact"] .status-symbol{width:24px;height:24px;border-radius:5px}
-[data-mode="compact"] .status-symbol svg{width:17px;height:17px}
-[data-mode="compact"] .hero{grid-area:1/1/2/5;align-self:center;padding:0;text-align:right;min-width:0;justify-self:end}
-[data-mode="compact"] .eta{font-size:16px;line-height:22px;letter-spacing:-.3px;white-space:nowrap;margin:0;font-variant-numeric:tabular-nums}
-[data-mode="compact"] .eta-clock,[data-mode="compact"] .eta-detail,[data-mode="compact"] .eta-source{display:none}
-[data-mode="compact"]:not(.compact-estimate) .hero,[data-mode="compact"].compact-route .hero{display:none}
-[data-mode="compact"].compact-estimate:not(.compact-route) .status-head{width:calc(100% - var(--eta-width,110px) - 8px)}
-[data-mode="compact"] .merchant{grid-area:2/1/3/5;display:grid;grid-template-columns:25px minmax(0,1fr) 92px;gap:5px;min-width:0;padding:0;align-items:center}
-[data-mode="compact"] .merchant>div:nth-child(2){display:contents}
-[data-mode="compact"] .merchant .avatar{width:25px;height:25px;grid-area:1/1/2/2}
-[data-mode="compact"] .merchant strong{grid-area:1/2/2/3;font-size:14px;line-height:18px;max-width:100%;width:100%;white-space:nowrap}
-[data-mode="compact"] #order-number{grid-area:1/3/2/4;font-size:11px;line-height:18px;margin:0;white-space:nowrap;overflow:hidden;text-align:right}
-[data-mode="compact"] .segments{grid-area:3/1/4/5;gap:4px}
-[data-mode="compact"] .steps,[data-mode="compact"] .delivery-window{display:none}
-[data-mode="compact"] .driver{grid-area:4/1/5/2;gap:2px;min-width:0;max-width:100%;align-self:center}
-[data-mode="compact"] .driver>div:nth-child(2){flex:1;min-width:0}
-[data-mode="compact"] .driver .avatar{width:14px;height:14px}
-[data-mode="compact"] .driver .avatar svg{width:14px;height:14px}
-[data-mode="compact"] .driver strong{font-size:14px;line-height:18px;font-weight:400;white-space:nowrap;width:100%;color:#717171}
-[data-mode="compact"] .driver .micro{display:none}
-[data-mode="compact"] .vehicle{grid-area:4/2/5/3;display:flex;align-items:center;justify-content:center;gap:3px;width:100%;min-width:0;margin:0;font-size:12px;line-height:18px;white-space:nowrap;align-self:center}
-[data-mode="compact"] .vehicle svg{width:14px;height:14px}
-[data-mode="compact"] .code{grid-area:4/4/5/5;padding:0;border:0;min-width:0;width:74px;justify-self:end;align-self:center;justify-content:flex-end;flex-wrap:nowrap}
-[data-mode="compact"] .code>div:first-child{display:none}
-[data-mode="compact"] .digits{display:flex;gap:2px;min-width:0}
-[data-mode="compact"] .digit{width:17px;height:22px;font-size:16px;border-radius:3px}
-[data-mode="compact"].long-code .digit{width:10.5px;font-size:14px}
-[data-mode="compact"] .footer{grid-area:4/1/5/5;display:grid;grid-template-columns:minmax(0,1fr) auto 24px 24px;gap:5px;min-height:28px;margin:0;align-items:center}
-[data-mode="compact"] .footer-meta{gap:2px;min-width:0}
-[data-mode="compact"] .updated{font-size:9px;white-space:nowrap;overflow:hidden}
-[data-mode="compact"] .language{width:30px;font-size:9px;min-height:24px}
-[data-mode="compact"] .actions{gap:6px}
-[data-mode="compact"] .action{font-size:10px;padding:2px 0;gap:2px;min-height:24px;white-space:nowrap}
-[data-mode="compact"] .action svg{width:11px;height:11px}
-[data-mode="compact"] .ifood-mark{width:23px;height:23px;margin:0}
-[data-mode="compact"] .mode-toggle{position:static;width:24px;height:24px;padding:3px}
-[data-mode="compact"] .notice{grid-area:4/1/5/5;font-size:9px;line-height:11px;padding:0 3px;align-self:center}
-[data-mode="compact"].compact-has-driver .shell{grid-template-rows:26px 26px 4px 26px 28px;gap:4px 5px}
-[data-mode="compact"].compact-has-driver .footer{grid-row:5}
-[data-mode="compact"].has-issue .shell{grid-template-rows:34px 30px 4px 22px 28px;gap:2px 5px}
-[data-mode="compact"].has-issue .footer{grid-row:5}
-[data-mode="compact"].compact-has-driver.has-issue .shell{grid-template-rows:26px 26px 4px 26px 22px 28px;gap:.8px 5px;padding:2px 8px}
-[data-mode="compact"].compact-has-driver.has-issue .notice{grid-row:5}
-[data-mode="compact"].compact-has-driver.has-issue .footer{grid-row:6}
-/* Shared, readable progress steps in both modes. */
-.steps{font-size:12px;line-height:18px;margin-top:4px;color:#717171}
-.step{display:flex;align-items:center;justify-content:center;gap:2px;min-width:0;white-space:nowrap}
-.step>span{flex:none}
-.step-icon{display:inline-flex}
-.step-icon svg{width:12px;height:12px}
+/* ---------- Progress ---------- */
+.segments{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;align-self:center}
+.segment{position:relative;height:4px;border-radius:99px;background:var(--track);overflow:hidden}
+.segment.done{background:var(--ok)}
+.segment.current{background:color-mix(in srgb,var(--ok) 30%,var(--track))}
+.segment.current::before{content:'';position:absolute;inset:0;border-radius:inherit;background:linear-gradient(90deg,transparent,var(--ok) 45%,var(--ok) 55%,transparent);animation:sweep 1.9s cubic-bezier(.45,.05,.3,1) infinite}
+.late .segment.current{background:color-mix(in srgb,var(--warn-fill) 30%,var(--track))}
+.late .segment.current::before{background:linear-gradient(90deg,transparent,var(--warn-fill) 45%,var(--warn-fill) 55%,transparent)}
+.cancelled .segment.done{background:var(--faint)}
 
-/* Expanded steps share the exact columns of their progress segments.
-   Stacked icons leave each full-size label its own clear reading space. */
-[data-mode="full"] .journey{padding:8px 6px}
-[data-mode="full"] .segments,[data-mode="full"] .steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));column-gap:8px}
-[data-mode="full"] .steps{margin-top:6px}
-[data-mode="full"] .step{flex-direction:column;gap:2px;min-width:0}
-[data-mode="full"] .step-icon{width:18px;height:18px;align-items:center;justify-content:center}
-[data-mode="full"] .step-icon svg{width:16px;height:16px}
-[data-mode="full"] .step>span:last-child{line-height:18px;white-space:nowrap}
-[data-mode="compact"] .step>span:last-child{display:none}
+/* ---------- Courier ---------- */
+.courier{position:relative;display:flex;align-items:center;gap:7px;min-width:0}
+.courier-avatar{width:22px;height:22px}
+.courier-avatar svg{width:14px;height:14px}
+.vehicle-badge{position:absolute;left:13px;top:50%;margin-top:2px;width:14px;height:14px;display:grid;place-items:center;border-radius:50%;background:var(--bg);color:var(--text-2);box-shadow:0 0 0 1.5px var(--bg),0 0 0 2.5px var(--line)}
+.vehicle-badge svg{width:10px;height:10px}
+.courier-text{display:flex;flex-direction:column;min-width:0;flex:0 1 auto}
+#driver-name{font-weight:620;font-size:12.5px;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#driver-state{font-size:12px;line-height:15px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.courier-facts{display:flex;align-items:center;gap:8px;flex:none;color:var(--muted);font-size:12px;white-space:nowrap}
+.fact{display:inline-flex;align-items:center;gap:3px;font-variant-numeric:tabular-nums}
+.fact-icon svg,.fact>svg{width:13px;height:13px}
 
+/* ---------- Delivery code ---------- */
+.code{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;color:var(--accent-ink)}
+.code-label{display:flex;align-items:center;gap:7px;min-width:0}
+.code-label svg{width:15px;height:15px;color:var(--accent)}
+.code-label b{display:block;font-size:12.5px;line-height:16px;font-weight:620;color:var(--text)}
+.code-label small{display:block;font-size:11.5px;line-height:15px;color:var(--muted)}
+.digits{display:flex;gap:4px;font:750 16px/1 var(--font-display);font-variant-numeric:tabular-nums;color:var(--text)}
+.digit{display:grid;place-items:center;width:24px;height:30px;border-radius:7px;background:var(--bg);box-shadow:inset 0 0 0 1px var(--line)}
 
-[data-mode="compact"] .compact-distance{grid-area:4/3/5/4;display:flex;align-items:center;justify-content:center;gap:2px;width:100%;min-width:0;font-size:11px;line-height:18px;color:#717171;white-space:nowrap;align-self:center}
-[data-mode="compact"] .compact-distance svg{width:12px;height:12px}
+/* ---------- Notice ---------- */
+.notice{display:flex;align-items:center;gap:7px;min-width:0;border-radius:9px;background:var(--warn-soft);color:var(--warn)}
+.notice[data-tone=info]{background:var(--info-soft);color:var(--muted)}
+.notice-icon svg{width:14px;height:14px}
+.notice.busy .notice-icon svg{animation:spin 1s linear infinite}
+.notice-text{flex:1 1 auto;min-width:0;font-size:12px;line-height:15px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.notice-action{flex:none;height:22px;padding:0 9px;border-radius:6px;background:var(--bg);color:var(--accent-ink);font-size:12px;font-weight:650;box-shadow:0 0 0 1px var(--line),0 1px 2px rgba(0,0,0,.06);transition:transform .15s}
+.notice-action:hover{transform:translateY(-1px)}
+.notice-action:active{transform:none}
+
+/* ---------- Footer: freshness and actions ---------- */
+.meta{display:flex;align-items:center;gap:6px;min-width:0;font-size:11.5px;line-height:15px;color:var(--muted);white-space:nowrap}
+.meta span{overflow:hidden;text-overflow:ellipsis}
+.live-dot{flex:none;width:6px;height:6px;border-radius:50%;background:var(--ok)}
+.meta[data-live=ok] .live-dot{animation:live 2.4s ease-in-out infinite}
+.meta[data-live=busy] .live-dot{background:var(--accent);animation:live .8s ease-in-out infinite}
+.meta[data-live=paused] .live-dot{background:var(--warn-fill)}
+.meta[data-live=done] .live-dot{background:var(--faint)}
+.actions{display:flex;align-items:center;gap:2px;justify-content:flex-end}
+.icon-btn{position:relative;display:grid;place-items:center;width:26px;height:26px;border-radius:8px;color:var(--muted);transition:background-color .15s,color .15s}
+.icon-btn:hover:not(:disabled){background:var(--surface);color:var(--text)}
+.icon-btn:active:not(:disabled){background:var(--surface-2)}
+.icon-btn:disabled{opacity:.38}
+.icon-btn svg{width:15px;height:15px}
+.brand-btn .ifood-mark{width:17px;height:17px;color:var(--accent)}
+.icon-btn .ring{position:absolute;inset:0;width:26px;height:26px;transform:rotate(-90deg);pointer-events:none}
+.ring circle{fill:none;stroke-width:1.5}
+.ring-fill{stroke:var(--accent);opacity:.42;stroke-dasharray:100;stroke-dashoffset:100;stroke-linecap:round}
+.ring-btn:not(.counting) .ring-fill,.ring-btn:disabled .ring-fill{opacity:0}
+.refreshing .refresh-icon{animation:spin .9s linear infinite}
+
+/* ---------- Settings popover (expanded) ---------- */
+.popover{position:absolute;right:12px;bottom:46px;z-index:5;width:250px;display:grid;gap:10px;padding:11px 12px 12px;border-radius:14px;background:var(--elevated);box-shadow:var(--shadow);animation:pop .16s cubic-bezier(.2,.8,.2,1)}
+.setting{display:grid;gap:5px}
+.setting-label{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.segmented{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:2px;padding:2px;border-radius:9px;background:var(--surface)}
+.segmented button{height:26px;border-radius:7px;font-size:12px;font-weight:600;color:var(--muted);transition:background-color .15s,color .15s}
+.segmented button:hover{color:var(--text)}
+.segmented [aria-checked=true]{background:var(--bg);color:var(--text);box-shadow:0 1px 2px rgba(0,0,0,.12),0 0 0 1px var(--line)}
+
+/* =====================================================================
+   Compact — status · arrival / progress / courier · code · actions
+   ===================================================================== */
+[data-mode=compact] .pip{height:100vh;grid-template-columns:32px minmax(0,1fr) auto auto;grid-template-rows:34px 4px 26px;column-gap:9px;row-gap:9px;padding:8px 8px 8px 11px;align-content:center}
+[data-mode=compact] .badge{grid-area:1/1}
+[data-mode=compact] .headline{grid-area:1/2/2/4}
+[data-mode=compact] .eta{grid-area:1/4}
+[data-mode=compact] .segments{grid-area:2/1/3/5}
+[data-mode=compact] .courier,[data-mode=compact] .notice,[data-mode=compact] .meta{grid-area:3/1/4/3;align-self:center}
+[data-mode=compact] .code{grid-area:3/3}
+[data-mode=compact] .bar{display:contents}
+[data-mode=compact] .actions{grid-area:3/4;justify-self:end}
+[data-mode=compact] .detail,[data-mode=compact] .steps,[data-mode=compact] #settings,[data-mode=compact] .popover,
+[data-mode=compact] #driver-state,[data-mode=compact] #vehicle-fact,[data-mode=compact] .code-label span{display:none}
+/* Notices replace the store line; the bottom strip keeps only the action. */
+[data-mode=compact].has-issue .identity{display:none}
+[data-mode=compact].has-issue .headline-note{display:flex}
+[data-mode=compact]:not(.has-action) .notice{display:none}
+[data-mode=compact] .notice .notice-text{display:none}
+[data-mode=compact].has-courier .meta,[data-mode=compact].has-action .meta,[data-mode=compact].has-action .courier{display:none}
+[data-mode=compact] .courier{padding-left:1px}
+[data-mode=compact] .courier-facts{gap:0;margin-left:-3px}
+[data-mode=compact] #distance-fact{font-size:12px}
+[data-mode=compact] #distance-fact::before{content:'·';margin:0 4px 0 0;color:var(--faint)}
+[data-mode=compact] #distance-fact>svg{display:none}
+[data-mode=compact].tight-courier #distance-fact{display:none}
+[data-mode=compact] .code{height:24px;padding:0 8px 0 7px;gap:5px;border-radius:8px;background:var(--accent-soft)}
+[data-mode=compact] .code-label svg{width:13px;height:13px}
+[data-mode=compact] .digits{gap:0;font-size:14px;letter-spacing:.14em;color:var(--accent-ink);margin-right:-.14em}
+[data-mode=compact] .digit{width:auto;height:auto;background:none;box-shadow:none}
+[data-mode=compact].long-code .digits{letter-spacing:.06em;margin-right:-.06em}
+[data-mode=compact] .notice{height:26px;padding:0 3px 0 7px;gap:6px;justify-self:start}
+[data-mode=compact] .meta{padding-left:2px}
+[data-mode=compact] .identity,[data-mode=compact] .headline-note{margin-top:0}
+[data-mode=compact].terminal .segments{opacity:.9}
+
+/* =====================================================================
+   Expanded — the compact header grown into a small detail card
+   ===================================================================== */
+[data-mode=full] .pip{grid-template-columns:40px minmax(0,1fr) auto;column-gap:12px;row-gap:12px;padding:14px 14px 10px}
+[data-mode=full] .badge{grid-column:1;width:40px;height:40px;border-radius:12px}
+[data-mode=full] .badge-icon svg{width:21px;height:21px}
+[data-mode=full] .store-avatar{width:20px;height:20px;right:-6px;bottom:-6px}
+[data-mode=full] .store-avatar svg{width:12px;height:12px}
+[data-mode=full] .headline{grid-column:2}
+[data-mode=full] .status{font-size:15px;line-height:19px;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+[data-mode=full] .identity{font-size:12.5px;margin-top:2px}
+[data-mode=full] .eta{grid-column:3}
+[data-mode=full] #eta{font-size:22px;line-height:26px}
+[data-mode=full] .eta.range #eta{font-size:18px;line-height:24px}
+[data-mode=full] #eta-caption{font-size:11.5px;margin-top:2px}
+[data-mode=full] .detail{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:5px 8px;margin-top:-3px;font-size:12px;line-height:16px;color:var(--muted)}
+[data-mode=full]:not(.has-detail) .detail{display:none}
+.detail-text:empty,.tags:empty{display:none}
+.tags{display:flex;flex-wrap:wrap;gap:4px}
+.tag{padding:2px 8px;border-radius:99px;font-size:11.5px;line-height:15px;background:var(--info-soft);color:var(--text-2)}
+.tag[data-tone=warn]{background:var(--warn-soft);color:var(--warn)}
+[data-mode=full] .segments{grid-column:1/-1;gap:6px}
+[data-mode=full] .segment{height:5px}
+[data-mode=full] .steps{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:-6px;padding:0;list-style:none}
+.step{display:flex;flex-direction:column;min-width:0;color:var(--faint)}
+.step-label{font-size:12px;line-height:16px;font-weight:550;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.step-time{font-size:11.5px;line-height:15px;color:var(--muted);font-variant-numeric:tabular-nums;min-height:15px}
+.step.done{color:var(--text-2)}
+.step.current{color:var(--text)}
+.step.current .step-label{font-weight:680}
+.late .step.current .step-label{color:var(--warn)}
+.cancelled .step{color:var(--faint)}
+[data-mode=full] .courier{grid-column:1/-1;gap:10px;padding:8px 10px;border-radius:12px;background:var(--surface)}
+[data-mode=full] .courier-avatar{width:34px;height:34px}
+[data-mode=full] .courier-avatar svg{width:19px;height:19px}
+[data-mode=full] .vehicle-badge{display:none}
+[data-mode=full] .courier-text{flex:1 1 auto}
+[data-mode=full] #driver-name{font-size:13.5px;line-height:17px}
+[data-mode=full] .courier-facts{flex-direction:column;align-items:flex-end;gap:1px;font-size:12px;line-height:16px}
+[data-mode=full] .code{grid-column:1/-1;padding:8px 8px 8px 11px;border-radius:12px;background:var(--accent-soft)}
+[data-mode=full].long-code .digit{width:21px}
+[data-mode=full] .notice{grid-column:1/-1;padding:7px 6px 7px 10px}
+[data-mode=full] .notice-text{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+[data-mode=full] .bar{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:8px;margin-top:-2px;border-top:1px solid var(--line)}
+
+/* Progressive fit when later events outgrow an expanded window (Chromium
+   resizes a PiP only during a click). Cumulative levels, set by view.js;
+   the next click inside the window restores its natural height. */
+[data-mode=full].fit-1 .step-time,[data-mode=full].fit-1 .code-label small{display:none}
+[data-mode=full].fit-2 .detail{display:none}
+[data-mode=full].fit-3 #driver-state{display:none}
+[data-mode=full].fit-3 .pip{row-gap:9px;padding-top:11px}
+[data-mode=full].fit-4 .steps{display:none}
+[data-mode=full].fit-4 .courier,[data-mode=full].fit-4 .code{padding-top:5px;padding-bottom:5px}
+/* Last level: courier and code share one strip, as in the compact window. */
+[data-mode=full].fit-5 .courier{grid-column:1/3;padding:0;background:none}
+[data-mode=full].fit-5 .courier-avatar{width:24px;height:24px}
+[data-mode=full].fit-5 .courier-facts{flex-direction:row;gap:6px}
+[data-mode=full].fit-5 #vehicle-fact{display:none}
+[data-mode=full].fit-5 .code{grid-column:3;height:26px;padding:0 8px;border-radius:8px}
+[data-mode=full].fit-5 .code-label span{display:none}
+[data-mode=full].fit-5 .digits{gap:0;font-size:14px;letter-spacing:.12em;color:var(--accent-ink)}
+[data-mode=full].fit-5 .digit{width:auto;height:auto;background:none;box-shadow:none}
+[data-mode=full].fit-5:not(.has-courier) .code{grid-column:1/-1;justify-self:start}
+
+/* ---------- Motion ---------- */
+.swap{animation:swap .32s cubic-bezier(.2,.8,.2,1)}
+.detail,.courier,.code,.notice,.tag{animation:appear .35s cubic-bezier(.2,.8,.2,1)}
+@keyframes swap{from{opacity:0;transform:translateY(4px)}}
+@keyframes appear{from{opacity:0;transform:translateY(3px)}}
+@keyframes pop{from{opacity:0;transform:translateY(4px) scale(.97)}}
+@keyframes sweep{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+@keyframes badge-pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,currentColor 32%,transparent)}70%,100%{box-shadow:0 0 0 7px transparent}}
+@keyframes live{0%,100%{opacity:1}50%{opacity:.35}}
+@keyframes ride{0%,100%{transform:translateX(-1px)}50%{transform:translateX(1.5px)}}
+@keyframes hop{0%,100%{transform:translateY(0)}40%{transform:translateY(-2px)}}
+@keyframes draw{to{stroke-dashoffset:0}}
+@keyframes ring-countdown{from{stroke-dashoffset:100}to{stroke-dashoffset:0}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+  [data-stage=delivered] .badge-icon .draw{stroke-dashoffset:0}
+  .ring-fill{opacity:0}
+}
