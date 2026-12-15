@@ -21,6 +21,8 @@ const COPY={
     chips:['Compacta de verdade','Tema claro e escuro','PT · EN · ES'],
     s2:['Mais detalhes,','quando quiser.'],s2b:'Expanda para ver as etapas com horários, o entregador e o código de entrega.',
     s3:['Previsão que','entende o trajeto.'],s3b:'Entregador com outra entrega na rota? A estimativa é recalculada sem acusar atraso falso.',
+    s4:['Claro ou escuro,','como o seu sistema.'],s4b:'O tema acompanha o sistema operacional. Prefere fixar um? É só escolher nos ajustes.',
+    s5:['Português, English,','Español.'],s5b:'A mini janela fala o seu idioma, com os mesmos detalhes e o mesmo tamanho.',
     small:['Seu pedido,','em uma mini janela.'],smallFoot:'STATUS · PREVISÃO · CÓDIGO',
     labels:['Compacto','Expandido','Escuro']},
   en:{store:'Corner Bistro',brand:'iFood PiP',foot:'Illustrative data · Independent extension, not affiliated with iFood.',
@@ -28,6 +30,8 @@ const COPY={
     chips:['Truly compact','Light and dark themes','PT · EN · ES'],
     s2:['More details,','when you want them.'],s2b:'Expand it to see each step with times, your courier and the delivery code.',
     s3:['Estimates that','understand the route.'],s3b:'Courier dropping another order first? The estimate is recalculated instead of flagging a false delay.',
+    s4:['Light or dark,','like your system.'],s4b:'The theme follows your operating system. Want to pin one? Pick it in the settings.',
+    s5:['Português, English,','Español.'],s5b:'The mini window speaks your language, with the same details at the same size.',
     small:['Your order,','in a mini window.'],smallFoot:'STATUS · ARRIVAL · CODE',
     labels:['Compact','Expanded','Dark']},
   es:{store:'Bistró de la Esquina',brand:'iFood PiP',foot:'Datos ilustrativos · Extensión independiente, sin vínculo con iFood.',
@@ -35,6 +39,8 @@ const COPY={
     chips:['Realmente compacta','Tema claro y oscuro','PT · EN · ES'],
     s2:['Más detalles,','cuando quieras.'],s2b:'Amplíala para ver cada etapa con horarios, el repartidor y el código de entrega.',
     s3:['Previsiones que','entienden la ruta.'],s3b:'¿El repartidor hace otra entrega antes? La estimación se recalcula sin marcar un retraso falso.',
+    s4:['Claro u oscuro,','como tu sistema.'],s4b:'El tema sigue tu sistema operativo. ¿Prefieres fijar uno? Elígelo en los ajustes.',
+    s5:['Português, English,','Español.'],s5b:'La miniventana habla tu idioma, con los mismos detalles y el mismo tamaño.',
     small:['Tu pedido,','en una miniventana.'],smallFoot:'ESTADO · LLEGADA · CÓDIGO',
     labels:['Compacta','Ampliada','Oscuro']}
 };
@@ -109,7 +115,11 @@ p.lead{font-size:20px;line-height:1.45;color:#55555f;max-width:440px}
 .win{position:absolute;border-radius:12px;overflow:hidden;background:#fff;box-shadow:0 30px 70px rgba(30,20,30,.22),0 4px 14px rgba(30,20,30,.12),0 0 0 1px rgba(20,20,30,.08)}
 .win.dark{background:#141417;box-shadow:0 30px 70px rgba(0,0,0,.4),0 0 0 1px rgba(255,255,255,.08)}
 .bar{height:30px;display:flex;align-items:center;justify-content:space-between;padding:0 12px;background:#202124;color:#c9c9cf;font:500 12px "Segoe UI",Inter,sans-serif}.bar i{display:flex;gap:12px;font-style:normal;letter-spacing:.1em;opacity:.8}
-.win img{display:block}.tag{position:absolute;font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#b51322}`;
+.win img{display:block}
+.night{position:absolute;top:0;bottom:0;right:0;width:52%;background:#1b1b20}
+.promo{background:linear-gradient(135deg,#f0303e 0%,#d70f1f 100%)}.promo .stage{display:none}
+.promo::before{content:'';position:absolute;right:-12%;top:-30%;width:70%;height:160%;border-radius:50%;background:rgba(255,255,255,.08)}
+.mark{position:absolute;filter:drop-shadow(0 18px 30px rgba(80,0,8,.35))}.mark svg{display:block;width:100%;height:100%}.tag{position:absolute;font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#b51322}`;
 const win=(src,{x,y,scale=1,width,dark=false})=>`<div class="win${dark?' dark':''}" style="left:${x}px;top:${y}px;width:${width*scale}px"><div class="bar"><span>www.ifood.com.br</span><i><span>⤢</span><span>✕</span></i></div><img src="${src}" style="width:${width*scale}px"></div>`;
 const page=(w,h,body,stage='52%')=>`<!doctype html><html><head><meta charset="utf-8"><style>:root{--w:${w}px;--h:${h}px;--stage:${stage}}${CSS}</style></head><body><div class="stage"></div>${body}</body></html>`;
 
@@ -128,12 +138,23 @@ function compose(shots,language) {
       +win(s('grouped','light','full'),{x:600,y:60,scale:1.32,width:360})
       +win(s('shipping','dark','compact'),{x:820,y:540,scale:1.24,width:340,dark:true})
       +`<div class="foot">${c.foot}</div>`),
-    'promo-large':page(1400,560,`<div style="position:absolute;left:72px;top:64px;display:grid;gap:30px"><div class="brand">${LOGO}${c.brand}</div><h1 style="font-size:58px">${c.s1.map(t=>`<span>${t}</span>`).join('')}</h1><div class="chips">${c.chips.map(t=>`<span class="chip">${t}</span>`).join('')}</div></div>`
-      +win(s('shipping','light','full'),{x:690,y:40,scale:1.15,width:360})
-      +win(s('shipping','dark','compact'),{x:1030,y:396,scale:1.08,width:340,dark:true})),
-    'promo-small':page(440,280,`<div style="position:absolute;left:24px;top:20px;display:grid;gap:14px"><div class="brand" style="font-size:19px">${LOGO.replace('<svg','<svg style="width:34px;height:34px"')}${c.brand}</div><h1 style="font-size:25px;letter-spacing:-.02em">${c.small.map(t=>`<span>${t}</span>`).join('')}</h1></div>`
-      +win(s('shipping','light','compact'),{x:96,y:150,scale:.98,width:340})
-      +`<div style="position:absolute;right:24px;top:30px;font-size:10.5px;font-weight:750;letter-spacing:.08em;color:#b51322">${c.smallFoot}</div>`),
+    'screenshot-04':page(1280,800,textBlock(c.s4,c.s4b)
+      +'<div class="night"></div>'
+      +win(s('shipping','dark','full'),{x:690,y:56,scale:1.5,width:360,dark:true})
+      +win(s('shipping','light','compact'),{x:560,y:560,scale:1.12,width:340})
+      +`<div class="foot">${c.foot}</div>`),
+    'screenshot-05':page(1280,800,textBlock(c.s5,c.s5b)
+      +win(shots['pt-shipping-light-compact'],{x:690,y:80,scale:1.4,width:340})
+      +win(shots['en-shipping-light-compact'],{x:690,y:300,scale:1.4,width:340})
+      +win(shots['es-shipping-light-compact'],{x:690,y:520,scale:1.4,width:340})
+      +`<div class="foot">${c.foot}</div>`),
+    // Promo tiles follow the store guidance: no text, saturated colour,
+    // full bleed, readable at half size. They are the same in every locale.
+    'promo-large':page(1400,560,`<div class="mark" style="left:120px;top:150px;width:260px;height:260px">${LOGO}</div>`
+      +win(shots['pt-shipping-light-full'],{x:520,y:60,scale:1.2,width:360})
+      +win(shots['pt-shipping-dark-compact'],{x:930,y:300,scale:1.25,width:340,dark:true})).replace('<body>','<body class="promo">'),
+    'promo-small':page(440,280,`<div class="mark" style="left:30px;top:70px;width:140px;height:140px">${LOGO}</div>`
+      +win(shots['pt-shipping-light-compact'],{x:194,y:98,scale:.66,width:340})).replace('<body>','<body class="promo">'),
     'ui-preparing':page(700,620,`<div style="position:absolute;inset:0;display:grid;place-items:center">${win(s('preparing','light','full'),{x:170,y:150,scale:1,width:360}).replace('position:absolute;','position:relative;').replace(/left:\d+px;top:\d+px;/,'')}</div>`,'0%'),
     'ui-shipping':page(700,620,`<div style="position:absolute;inset:0;display:grid;place-items:center">${win(s('shipping','light','full'),{x:0,y:0,width:360}).replace('position:absolute;','position:relative;').replace(/left:\d+px;top:\d+px;/,'')}</div>`,'0%'),
     'ui-delayed':page(700,620,`<div style="position:absolute;inset:0;display:grid;place-items:center">${win(s('grouped','light','full'),{x:0,y:0,width:360}).replace('position:absolute;','position:relative;').replace(/left:\d+px;top:\d+px;/,'')}</div>`,'0%')

@@ -20,7 +20,7 @@ A versão 0.1.0 redesenha a mini janela por completo. A ideia continua a mesma �
 - **Tema claro e escuro.** Por padrão segue o sistema operacional; pode ser fixado em "Claro" ou "Escuro" nos ajustes.
 - Animações curtas e funcionais: varredura na barra da etapa atual, pulso no selo enquanto o pedido está ativo, troca suave de status e previsão, entrada de novos blocos e o check animado na entrega. Quem prefere menos movimento no sistema não vê animações.
 - O botão na página do iFood também foi atualizado e mostra um ponto verde enquanto a mini janela está aberta.
-- **Novo ícone da extensão:** em vez do símbolo genérico de picture-in-picture, a própria mini janela — um cartão flutuando sobre a página, com o selo da etapa, a linha de status e a barra de progresso. O tamanho de 16 px tem um desenho próprio, alinhado à grade de pixels, para continuar nítido na barra do navegador.
+- **Novo ícone da extensão:** em vez do símbolo genérico de picture-in-picture, a própria mini janela — um cartão flutuando sobre a página, com o selo da etapa, a linha de status e a barra de progresso. O tamanho de 16 px tem um desenho próprio, alinhado à grade de pixels, para continuar nítido na barra do navegador. O de 128 px segue a diretriz da Chrome Web Store (arte de 96 px com 16 px de margem transparente).
 
 ## Previsão que entende o trajeto
 
@@ -56,7 +56,7 @@ A política foi atualizada para esta versão: a extensão passa a guardar també
 - 57 testes de módulo (antes 29) e quatro suítes de navegador revisadas: 30 eventos × 2 modos × 3 idiomas, limites de minutos, combinações de campos, janela curta sem gesto, tema escuro, verificação da Cloudflare, reconexão e recarga.
 - As suítes de navegador aceitam `IFOOD_PIP_CHANNEL`, `IFOOD_PIP_EXECUTABLE` e `IFOOD_PIP_EXTENSION` (por exemplo, para validar o ZIP extraído).
 - O simulador ganhou um pedido com outra entrega na rota e um botão de verificação simulada.
-- As imagens das lojas foram refeitas a partir da interface real (`npm run store-assets`).
+- As imagens das lojas foram refeitas a partir da interface real (`npm run store-assets`): cinco capturas por idioma (compacto, expandido, trajeto recalculado, tema escuro e idiomas) e blocos promocionais sem texto, em vermelho saturado, conforme as diretrizes da loja.
 
 ## Download e instalação
 
@@ -64,7 +64,7 @@ Baixe **ifood-pip-0.1.0-chrome-web-store.zip**. O pacote contém somente os nove
 
 Para instalação manual no Chrome ou Edge, extraia o ZIP, abra a página de extensões, ative o modo do desenvolvedor e selecione **Carregar sem compactação**. Ao atualizar uma instalação local com o iFood já aberto, recarregue a extensão e a aba do pedido.
 
-**Arquivo:** `ifood-pip-0.1.0-chrome-web-store.zip` · **Tamanho:** 63.532 bytes · **SHA-256:** `db08454482ae7bd7a412dd7e955c11c4f75ed9d91b50b9fd794f4158c047ee68`.
+**Arquivo:** `ifood-pip-0.1.0-chrome-web-store.zip` · **Tamanho:** 62.187 bytes · **SHA-256:** `998c3c25f48f9c99642237610b7e689205222dd3f794d5d0479eef8157d26cae`.
 
 ## Validação
 

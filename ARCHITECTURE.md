@@ -79,7 +79,7 @@ No compacto, um aviso substitui a linha da loja (nunca é cortado) e a faixa inf
 
 ### Ícones e marca
 
-O ícone da extensão (`icons/icon.svg`) representa o próprio produto: a mini janela flutuando sobre a página do pedido, com o selo da etapa, a linha de status e as barras de progresso. `icons/icon-16.svg` é uma versão simplificada e alinhada à grade de pixels para a barra do navegador. Os PNGs de 16, 48 e 128 px e `store-assets/store-logo*` são gerados a partir desses SVGs.
+O ícone da extensão (`icons/icon.svg`) representa o próprio produto: a mini janela flutuando sobre a página do pedido, com o selo da etapa, a linha de status e as barras de progresso. `icons/icon-16.svg` é uma versão simplificada e alinhada à grade de pixels para a barra do navegador. Os PNGs de 16, 48 e 128 px e `store-assets/store-logo-300.png` são gerados a partir desses SVGs por `npm run icons` (`scripts/icons.cjs`). O de 128 px segue a diretriz da Chrome Web Store: arte de 96 × 96 px com 16 px de margem transparente em cada lado.
 
 `icons.js` reúne um conjunto único de ícones de contorno (24 px, traço 1,8) desenhado para tamanhos pequenos, incluindo moto com baú, bicicleta e carro para o veículo. A marca iFood permanece como ícone do botão que abre o pedido no iFood. Imagens ausentes usam SVGs locais de loja e retrato de entregador; o fallback permanece enquanto uma imagem real carrega.
 
@@ -155,6 +155,6 @@ Os payloads são progressivos: não incluem entregador antes da atribuição, tr
 
 ### Imagens das lojas
 
-`node scripts/store-assets.cjs` (requer Playwright) captura a PiP real com dados fictícios nos três idiomas e compõe as imagens de `store-assets/` (capturas 1280 × 800, promoções 1400 × 560 e 440 × 280 e as prévias `ui-*`). Os `.svg` de mesmo nome apontam para o PNG correspondente.
+`npm run store-assets` (`scripts/store-assets.cjs`, requer Playwright) captura a PiP real com dados fictícios nos três idiomas e compõe as imagens de `store-assets/`: cinco capturas 1280 × 800 por idioma (PNG de 24 bits, sem alfa), o bloco promocional 440 × 280 e o letreiro 1400 × 560, além das prévias `ui-*`. Seguindo as diretrizes da loja, os blocos promocionais não têm texto, usam cor saturada e ocupam toda a área — por isso são iguais nos três idiomas. Os `.svg` de mesmo nome apontam para o PNG correspondente.
 
 Para depurar manualmente, recarregue a extensão em `edge://extensions` ou `chrome://extensions`, recarregue o pedido e inspecione separadamente a aba e a janela PiP. Confira a origem das consultas, o intervalo, o encerramento, nomes longos, dados ausentes, HTTP 429, verificação, storage bloqueado, preferências e ambos os tamanhos. Não copie headers de sessão para logs ou issues.

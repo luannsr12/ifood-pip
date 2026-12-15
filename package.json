@@ -11,6 +11,7 @@
     "test:recovery": "node tests/recovery.cjs",
     "simulate:realtime": "node tests/realtime.cjs",
     "check": "node scripts/build.cjs --check && node --check content.js",
-    "store-assets": "node scripts/store-assets.cjs"
+    "store-assets": "node scripts/store-assets.cjs",
+    "icons": "node scripts/icons.cjs"
   }
 }
