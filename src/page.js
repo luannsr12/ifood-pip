@@ -1,4 +1,4 @@
-const {cleanStore,safeImage,finiteDistance,readPageStatus} = require('./order');
+const {cleanStore,safeImage,finiteDistance,readPageStatus,readOtherDelivery} = require('./order');
 module.exports = function createPageReader(state) {
   function readOptionalPageInfo() {
     // Identidade, previsão e status visível complementam os eventos HTTP.
@@ -29,7 +29,9 @@ module.exports = function createPageReader(state) {
     const routeAttr = routeNode?.getAttribute('data-route-distance-meters');
     const routeText = routeNode?.textContent?.match(/(\d+(?:[.,]\d+)?)\s*(km|m)\b/i);
     const routeDistanceMeters = finiteDistance(routeAttr ? Number(routeAttr) : routeText ? Number(routeText[1].replace(',','.')) * (routeText[2].toLowerCase()==='km' ? 1000 : 1) : null);
-    return { store, storePhoto, number, code: codeText, routeDistanceMeters, pageStatus: readPageStatus(lines.join('\n')), eta: etaMatch ? etaMatch[0].replace(/\s*[-—]\s*/g, ' – ') : '' };
+    // A grouped route is only acknowledged when the page itself says so.
+    const otherDelivery = readOtherDelivery(lines.join('\n'));
+    return { store, storePhoto, number, code: codeText, routeDistanceMeters, otherDelivery, pageStatus: readPageStatus(lines.join('\n')), eta: etaMatch ? etaMatch[0].replace(/\s*[-—]\s*/g, ' – ') : '' };
   }
 
 

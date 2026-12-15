@@ -470,5 +470,36 @@
   },
   "ui_ifood_session_needs_renewal": {
     "message": "iFood session expired"
+  },
+  "ui_ifood_updated_estimate": {
+    "message": "Estimate updated by iFood"
+  },
+  "ui_courier_has_another_delivery": {
+    "message": "Courier has another drop-off on the way"
+  },
+  "ui_route_taking_longer": {
+    "message": "Route taking longer than estimated"
+  },
+  "ui_arriving_any_moment": {
+    "message": "Arriving any moment"
+  },
+  "ui_arriving_soon": {
+    "message": "Arriving soon"
+  },
+  "order_on_route_for": {
+    "message": "On the way for $count$ min",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "order_store_late": {
+    "message": "Left the store $count$ min after the window",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
   }
 }
