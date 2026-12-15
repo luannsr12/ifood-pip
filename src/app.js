@@ -2,6 +2,7 @@ const {blankSnapshot,displaySnapshot} = require('./order');
 const createPreferences = require('./preferences');
 const {createI18n} = require('./i18n');
 const createFormat = require('./format');
+const {createReconnect} = require('./session');
 const HOST_ID = 'ifood-pip-companion-root';
 const ORDER_PATH = /^\/pedido\/([a-f\d-]{30,50})\/acompanhar\/?$/i;
 const POLL_INTERVAL = 60000;
@@ -11,10 +12,11 @@ if (location.origin === 'https://www.ifood.com.br' && !document.getElementById(H
 function start() {
   const preferences = createPreferences(() => window.localStorage);
   const state = {
-    host:null, launchButton:null, feedback:null, pip:null, pollTimer:null,
-    pollInFlight:false, pollFailures:0, pollCompleted:false, replay:null, capturedSummary:null, lastPageUpdateAt:0,
+    host:null, launchButton:null, feedback:null, pip:null, pollTimer:null, nextPollAt:0, pollDelay:0, lastCheckAt:0,
+    pollInFlight:false, pollFailures:0, pollCompleted:false, session:null, reconnecting:null,
+    replay:null, capturedSummary:null, lastPageUpdateAt:0,
     domTimer:null, activeOrderId:null, previousSignature:'', snapshot:blankSnapshot(),
-    orderDetails:{}, clockTimer:null, language:preferences.read('language'),
+    orderDetails:{}, clockTimer:null, language:preferences.read('language'), theme:preferences.read('theme'),
     mode:'compact', opening:false
   };
   const {t:tx,locale} = createI18n({
@@ -36,12 +38,18 @@ function start() {
   const pollEvents = force => polling.pollEvents(force);
   const refreshCaptured = require('./traffic')({state,getOrderId,renderPip,queueNextPoll});
   polling = require('./polling')({state,getOrderId,renderPip,refreshCaptured,POLL_INTERVAL});
-  view = require('./view')({state,tx,format,
-    readOptionalPageInfo,
+  const session = createReconnect({state,renderPip,queueNextPoll,refreshCaptured,getOrderId,
+    focusOrderPage:() => window.focus(),
+    // Reloading renews the page's own session; the PiP closes with it.
+    reloadOrderPage:() => location.reload()});
+  view = require('./view')({state,tx,format,readOptionalPageInfo,
     estimateArrival:require('./arrival')(state,format,tx),
-    changeLanguage,pollEvents,toggleMode
+    actions:{changeLanguage,changeTheme,pollEvents,toggleMode,fitWindow,
+      focusOrder:() => window.focus(),
+      reconnect:session.reconnect,
+      reloadOrder:session.reloadOrderPage}
   });
-  const buildPipDocument = win => view.buildPipDocument(win);
+  const {COMPACT,FULL} = view;
 
   function changeLanguage(value) {
     if (!preferences.write('language',value)) return;
@@ -52,29 +60,44 @@ function start() {
     renderPip();
   }
 
+  function changeTheme(value) {
+    if (!preferences.write('theme',value)) return;
+    state.theme = value;
+    state.previousSignature = '';
+    renderPip();
+  }
+
   function toggleMode() {
     state.mode = state.mode === 'full' ? 'compact' : 'full';
     state.previousSignature = '';
     renderPip();
-    const height=state.mode==='compact'?view.compactHeight():view.fullHeight();
-    resizePip(height);
+    resizePip(state.mode === 'compact' ? COMPACT.height : view.naturalHeight());
+  }
+
+  function fitWindow() {
+    if (state.mode !== 'full') return;
+    resizePip(view.naturalHeight());
+  }
+
+  function measureFrame(win) {
+    if (state.pipFrameHeight !== null && state.pipFrameHeight !== undefined) return;
+    // requestWindow() can resolve before the native frame is laid out;
+    // measure only once it is visible.
+    state.pipFrameHeight = Math.max(0,win.outerHeight-win.innerHeight);
+    state.pipFrameWidth = Math.max(0,win.outerWidth-win.innerWidth);
   }
 
   function resizePip(height) {
     // Called synchronously from the user's click: resize consumes activation.
-    // Older browsers may ignore it; scrollable layouts remain usable.
+    // Older browsers may ignore it; the progressive fit keeps content usable.
     try {
       const win = state.pip;
-      if (!state.pipOuterWidth) {
-        // requestWindow() can resolve before the native frame is laid out;
-        // measure only at the first toggle, after it is visible.
-        state.pipOuterWidth = win.outerWidth;
-        state.pipFrameHeight = Math.max(0,win.outerHeight-win.innerHeight);
-        state.pipFrameWidth = Math.max(0,win.outerWidth-win.innerWidth);
-      }
-      // Use each mode's content width plus the measured native frame,
-      // avoiding accumulated rounding at fractional Windows display scales.
-      win.resizeTo((state.mode==='compact'?390:350)+(state.pipFrameWidth || 0), height + state.pipFrameHeight);
+      measureFrame(win);
+      const available = (win.screen?.availHeight || 900) - 40;
+      const width = state.mode === 'compact' ? COMPACT.width : FULL.width;
+      // Each mode's content size plus the measured native frame avoids
+      // accumulated rounding at fractional Windows display scales.
+      win.resizeTo(width + (state.pipFrameWidth || 0), Math.min(available, height + (state.pipFrameHeight || 0)));
     } catch { /* Window dimensions are ultimately controlled by the browser. */ }
   }
 
@@ -95,35 +118,28 @@ function start() {
     try {
       state.opening = true;
       state.mode = 'compact';
-      if (state.activeOrderId !== requestedOrderId) {state.pollFailures = 0; state.pollCompleted = false;}
-      const initialSnapshot=state.capturedSummary?.orderId === requestedOrderId ? state.capturedSummary.summary : blankSnapshot();
+      if (state.activeOrderId !== requestedOrderId) {state.pollFailures = 0; state.pollCompleted = false; state.session = null;}
       // Abrir ANTES de fazer fetch/await para preservar o gesto do clique.
       const opened = await window.documentPictureInPicture.requestWindow({
-        width:390,
-        height:state.mode === 'compact' ? view.compactHeight(initialSnapshot) : view.fullHeight(initialSnapshot),
+        width:COMPACT.width, height:COMPACT.height,
         preferInitialWindowPlacement:false, disallowReturnToOpener:true
       });
       if (getOrderId() !== requestedOrderId) {opened.close(); return;}
       state.pip = opened;
-      state.pipOuterWidth = null;
       state.pipFrameHeight = null;
+      state.pipFrameWidth = null;
+      state.reconnecting = null;
       state.activeOrderId = getOrderId();
       state.snapshot = state.capturedSummary?.orderId === state.activeOrderId ? state.capturedSummary.summary : blankSnapshot();
       state.previousSignature = '';
-      buildPipDocument(opened);
-      opened.requestAnimationFrame(()=>opened.requestAnimationFrame(()=>{
-        if(state.pip===opened && !state.pipOuterWidth) {
-          state.pipOuterWidth=opened.outerWidth;
-          state.pipFrameHeight=Math.max(0,opened.outerHeight-opened.innerHeight);
-          state.pipFrameWidth=Math.max(0,opened.outerWidth-opened.innerWidth);
-        }
-      }));
+      view.buildPipDocument(opened);
+      opened.requestAnimationFrame(()=>opened.requestAnimationFrame(()=>{ if (state.pip === opened) measureFrame(opened); }));
       opened.addEventListener('resize',renderPip);
       opened.addEventListener('pagehide',() => {
         opened.clearInterval(state.clockTimer);
         state.clockTimer = null;
         opened.clearTimeout(state.pollTimer);
-        if (state.pip === opened) {stopPolling(); state.pip = null;}
+        if (state.pip === opened) {stopPolling(); state.pip = null; state.reconnecting = null;}
         syncLaunchButton();
       },{once:true});
       renderPip();
@@ -165,6 +181,8 @@ function start() {
       state.activeOrderId = orderId;
       state.pollFailures = 0;
       state.pollCompleted = false;
+      state.session = null;
+      state.reconnecting = null;
       state.snapshot = state.capturedSummary?.orderId === orderId ? state.capturedSummary.summary : blankSnapshot();
       state.previousSignature = '';
       renderPip();

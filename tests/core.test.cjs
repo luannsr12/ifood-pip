@@ -26,8 +26,8 @@ test('language changes, interpolation, fallback and invariant minute pluralizati
   language='en'; assert.equal(t(message('order_arrives',{count:2})),'Arrives in ~2 min');
   language='es'; assert.equal(t(message('order_arrives',{count:1})),'Llega en ~1 min');
   assert.equal(createI18n({pt:catalogs.pt,en:{}},()=> 'en').t('pip_expand'),'Expandir acompanhamento');
-  language='pt';assert.equal(t(message('pip_eta_minutes',{count:10})),'~ 10 minutos');
-  assert.equal(t(message('pip_eta_minutes',{count:1})),'~ 1 minuto');
+  language='pt';assert.equal(t(message('pip_minutes_short',{count:10})),'~10 min');
+  assert.equal(t(message('pip_updated_at',{time:'19:06'})),'Atualizado às 19:06');
 });
 test('browser fixtures promise delivery 20 to 30 minutes from test start, including midnight',()=>{
   const window=require('./delivery-window.cjs');
@@ -51,12 +51,17 @@ test('every event has a compact label while full wording stays available',()=>{
   assert.equal(catalogs.pt[compact('ui_courier_arrived_at_your_address')].message,'Chegou por aí');
   assert.equal(catalogs.pt[compact('ui_order_out_for_delivery')].message,'Saiu para entrega');
 });
-test('preferences preserve saved language; storage can be blocked',()=>{
+test('preferences preserve saved language and theme; storage can be blocked',()=>{
   const map=new Map(); const preferences=require('../src/preferences')(()=>({getItem:k=>map.get(k),setItem:(k,v)=>map.set(k,v)}));
   assert.equal(preferences.read('language'),'pt');
   preferences.write('language','en');
   assert.equal(preferences.read('language'),'en');
   assert.equal(preferences.write('language','invalid'),false);
+  // The theme follows the operating system until a choice is saved.
+  assert.equal(preferences.read('theme'),'auto');
+  preferences.write('theme','dark');assert.equal(map.get('ifood-pip-theme'),'dark');assert.equal(preferences.read('theme'),'dark');
+  assert.equal(preferences.write('theme','sepia'),false);
+  map.set('ifood-pip-theme','neon');assert.equal(preferences.read('theme'),'auto');
   const blocked=require('../src/preferences')(()=>{throw Error('blocked')});
   assert.equal(blocked.read('language'),'pt'); assert.equal(blocked.write('language','pt'),true);
 });

@@ -31,7 +31,7 @@ const MILESTONES = Object.freeze({
 function blankSnapshot() {
   return { stage: 'loading', label: "ui_checking_order_updates", confirmed:false,
     driver: '', driverPhoto: '', driverLabel: '', modal: '', code: '', codeValidated: false,
-    etaAt: 0, departedAt: 0, routeDistanceMeters: null, origin: null, destination: null,
+    etaAt: 0, etaUpdatedAt: 0, departedAt: 0, headingAt: 0, routeDistanceMeters: null, origin: null, destination: null,
     eventTime: '', checkedAt: '', issue: '', timeline:{} };
 }
 
@@ -120,6 +120,12 @@ function readPageStatus(text) {
   return null;
 }
 
+function readOtherDelivery(text) {
+  // Recognition contract for the iFood page (Portuguese only, never shown):
+  // explicit mentions of another delivery before or along this order's route.
+  return /(?:fazendo|realizando|concluindo|finalizando)\s+(?:uma\s+)?outra\s+entrega|outr[ao] (?:entrega|pedido) (?:antes|primeiro|no caminho|na rota)|entregas? agrupadas?|rota compartilhada|mais de um pedido na rota/i.test(text || '');
+}
+
 function displaySnapshot(events, extras) {
   const page = extras.pageStatus;
   const phase = { loading:-1, unknown:-1, received:0, preparing:1, driver:1, atStore:1, shipping:2, arriving:3, delivered:4, cancelled:5 };
@@ -132,8 +138,8 @@ function summarizeEvents(json, id) {
   let best = null;
   let name = '';
   let modal = '';
-  let driverPhoto = '', code = '', codeValidated = false, etaAt = 0, driverPhase = '', driverLabel = '', driverRank = 0;
-  let routeDistanceMeters = null, origin = null, destination = null, departedAt = 0;
+  let driverPhoto = '', code = '', codeValidated = false, etaAt = 0, etaUpdatedAt = 0, driverPhase = '', driverLabel = '', driverRank = 0;
+  let routeDistanceMeters = null, origin = null, destination = null, departedAt = 0, headingAt = 0;
   const timeline = {};
   const events = json.filter(item => item?.orderId === id).slice().sort((a,b) =>
     (Date.parse(a.timestamp || a.processedAt || '') || 0) - (Date.parse(b.timestamp || b.processedAt || '') || 0));
@@ -152,7 +158,9 @@ function summarizeEvents(json, id) {
       if (value === 'DELIVERY_DROP_CODE_VALIDATION_SUCCESS') codeValidated = true;
     }
     const eta = Date.parse(meta.newEta || '');
-    if (Number.isFinite(eta)) etaAt = eta;
+    // Keep when iFood revised the promise: only revisions issued after the
+    // dispatch may replace the local route estimate (see arrival.js).
+    if (Number.isFinite(eta)) { etaAt = eta; etaUpdatedAt = Date.parse(item.timestamp || item.processedAt || '') || 0; }
     const route = extractRoute(meta);
     if (route.routeDistanceMeters !== null) routeDistanceMeters = route.routeDistanceMeters;
     if (route.origin) origin = route.origin;
@@ -161,9 +169,12 @@ function summarizeEvents(json, id) {
     if (mapping && mapping.rank >= driverRank && /^(ASSIGN_DRIVER|DELIVERY_ACCEPTED|(?:DELIVERY_)?(?:GOING_TO_ORIGIN|ARRIVED_AT_ORIGIN|COLLECTED|GOING_TO_DESTINATION|ARRIVED_AT_DESTINATION)|DISPATCHED)$/.test(value)) { driverPhase = mapping.stage; driverLabel = mapping.label; driverRank = mapping.rank; }
     if (!mapping) continue; // Ignora NUPAY, CHAT, HANDSHAKE_CODE, outros metadados internos.
     const timestamp = Date.parse(item.timestamp || item.processedAt || '') || 0;
-    const moment = ({CREATED:'created',PLACED:'created',CONFIRMED:'confirmed',PREPARATION_STARTED:'preparing',SEPARATION_STARTED:'preparing',DISPATCHED:'departed',GOING_TO_DESTINATION:'departed',DELIVERY_GOING_TO_DESTINATION:'departed',ARRIVED_AT_DESTINATION:'arrived',DELIVERY_ARRIVED_AT_DESTINATION:'arrived',ARRIVED:'arrived',DELIVERED:'completed',CONCLUDED:'completed',COMPLETED:'completed',DELIVERY_COMPLETED:'completed'})[value];
+    const moment = ({CREATED:'created',PLACED:'created',CONFIRMED:'confirmed',PREPARATION_STARTED:'preparing',SEPARATION_STARTED:'preparing',ASSIGN_DRIVER:'assigned',DELIVERY_ACCEPTED:'assigned',COLLECTED:'collected',DELIVERY_COLLECTED:'collected',DISPATCHED:'departed',GOING_TO_DESTINATION:'departed',DELIVERY_GOING_TO_DESTINATION:'departed',ARRIVED_AT_DESTINATION:'arrived',DELIVERY_ARRIVED_AT_DESTINATION:'arrived',ARRIVED:'arrived',DELIVERED:'completed',CONCLUDED:'completed',COMPLETED:'completed',DELIVERY_COMPLETED:'completed'})[value];
     if (moment && timestamp && !timeline[moment]) timeline[moment] = timestamp;
     if (timestamp > 0 && /^(DISPATCHED|(?:DELIVERY_)?GOING_TO_DESTINATION)$/.test(value)) departedAt = departedAt ? Math.min(departedAt,timestamp) : timestamp;
+    // The latest explicit "heading to your address" moment. With grouped
+    // deliveries it can arrive well after the dispatch from the store.
+    if (timestamp > 0 && /^(?:DELIVERY_)?GOING_TO_DESTINATION$/.test(value)) headingAt = Math.max(headingAt,timestamp);
     const candidate = { ...mapping, time: timestamp, index };
     // Nunca regride para uma etapa anterior por causa de eventos auxiliares/tardios.
     if (!best || candidate.rank > best.rank ||
@@ -178,11 +189,11 @@ function summarizeEvents(json, id) {
     stage: waitingForDriver ? 'driver' : best?.stage || 'unknown',
     confirmed:Boolean(best && best.rank>=3),
     label: waitingForDriver ? "ui_order_ready_courier_heading_to_the_store" : best?.label || "ui_waiting_for_an_order_update",
-    driver: name, driverPhase, driverLabel, driverPhoto, modal, code, codeValidated, etaAt, departedAt, routeDistanceMeters, origin, destination, eventTime, timeline,
+    driver: name, driverPhase, driverLabel, driverPhoto, modal, code, codeValidated, etaAt, etaUpdatedAt, departedAt, headingAt, routeDistanceMeters, origin, destination, eventTime, timeline,
     checkedAt: Date.now(),
     issue: ''
   };
 }
 
 
-module.exports = {MILESTONES,blankSnapshot,safeImage,cleanStore,extractDetails,point,finiteDistance,normalizeModal,extractRoute,geographicRouteMeters,readPageStatus,displaySnapshot,summarizeEvents};
+module.exports = {MILESTONES,blankSnapshot,safeImage,cleanStore,extractDetails,point,finiteDistance,normalizeModal,extractRoute,geographicRouteMeters,readPageStatus,readOtherDelivery,displaySnapshot,summarizeEvents};

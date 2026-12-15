@@ -7,7 +7,7 @@
 
   Uma extensão para acompanhar entregas do iFood enquanto você trabalha, estuda ou navega — sem manter a página do pedido em primeiro plano.
 
-  **v0.0.9** · Manifest V3 · Chrome & Edge · Português, English, Español · Apache 2.0
+  **v0.1.0** · Manifest V3 · Chrome & Edge · Português, English, Español · Tema claro e escuro · Apache 2.0
 
   <h3>Instale pela loja do seu navegador</h3>
 </div>
@@ -48,22 +48,32 @@ O **iFood PiP** transforma o acompanhamento do pedido em uma janela independente
 
 A aba original do pedido permanece aberta em segundo plano; você não precisa deixá-la visível.
 
+## Novidades da 0.1.0
+
+- **Janela do tamanho de uma notificação:** o modo compacto passou de 390 × 142 para **340 × 98 px** — cerca de 40% menos área — sem perder status, previsão, progresso, entregador, distância nem código de entrega.
+- **Visual novo:** tipografia do sistema, ícones redesenhados, código de entrega em destaque e animações discretas (barra da etapa atual, troca de status, anel até a próxima consulta).
+- **Tema claro e escuro:** segue o sistema operacional por padrão; dá para fixar um dos dois nos ajustes.
+- **Previsão que entende o trajeto:** quando o entregador faz outra entrega antes da sua, a estimativa é recalculada e o pedido não aparece como atrasado por engano. Atrasos da loja e do trajeto são mostrados separadamente.
+- **Reconectar com um clique:** quando o iFood pede uma nova verificação (Cloudflare) ou a sessão expira, a extensão para de insistir e oferece **Reconectar**, que traz a página do pedido para a frente para o próprio site renovar a sessão.
+
+Detalhes nas [notas da versão](releases/NOTES-0.1.0.md).
+
 ## O que a extensão oferece
 
-- **Janela sempre à mão:** visualização flutuante com modos **recolhido** e **expandido**. A janela sempre abre recolhida; você pode expandi-la para consultar mais detalhes.
+- **Janela sempre à mão:** visualização flutuante com modos **compacto** e **expandido**. A janela sempre abre compacta; você pode expandi-la para consultar as etapas com horários, o entregador e o código.
 - **Acompanhamento atualizado:** eventos observados na própria página do iFood são refletidos na interface. Com a mini janela aberta, a extensão pode consultar o iFood automaticamente a cada **60 segundos** ou quando você clicar em **Atualizar**.
 - **Etapas do pedido:** progresso da preparação à entrega, com informações do estabelecimento, horários e situação atual.
 - **Detalhes quando disponíveis:** dados do entregador, veículo, distância, percurso e código de entrega aparecem conforme são fornecidos pelo iFood.
-- **Estimativa de chegada:** preserva a faixa de entrega informada pelo iFood e, após a **saída para entrega**, pode mostrar uma contagem aproximada calculada localmente. A previsão própria não é uma estimativa oficial de trânsito.
-- **Interface em três idiomas:** português, inglês e espanhol, com escolha dentro da mini janela.
-- **Recuperação de falhas:** após quatro consultas malsucedidas consecutivas, pausa as atualizações independentes e orienta a atualizar a página do pedido. Pedidos concluídos ou cancelados encerram essas consultas.
+- **Estimativa de chegada:** preserva a faixa de entrega informada pelo iFood e, após a **saída para entrega**, mostra a previsão atualizada pelo iFood quando ela existe ou uma contagem aproximada calculada localmente. A previsão própria não é uma estimativa oficial de trânsito e nunca, sozinha, declara atraso.
+- **Interface em três idiomas e dois temas:** português, inglês e espanhol; claro, escuro ou automático — escolhidos nos ajustes da janela expandida.
+- **Recuperação de falhas:** verificações de segurança e sessão expirada pausam as consultas na hora e oferecem reconexão; falhas de rede pausam após quatro tentativas. Pedidos concluídos ou cancelados encerram essas consultas.
 - **Privacidade:** sem servidor do desenvolvedor, anúncios ou ferramentas de telemetria. Os dados de acompanhamento não são enviados para a infraestrutura do projeto.
 
 ## Veja como fica
 
-| Acompanhamento do pedido | Detalhes da entrega |
-|:---:|:---:|
-| <img src="store-assets/screenshot-pt-01.png" alt="Prévia do acompanhamento do pedido no iFood PiP" width="390"> | <img src="store-assets/screenshot-pt-02.png" alt="Prévia dos detalhes e do progresso da entrega no iFood PiP" width="390"> |
+| Janela compacta | Janela expandida | Trajeto e tema escuro |
+|:---:|:---:|:---:|
+| <img src="store-assets/screenshot-pt-01.png" alt="Janela compacta do iFood PiP com status, previsão, progresso, entregador e código" width="300"> | <img src="store-assets/screenshot-pt-02.png" alt="Janela expandida com etapas, entregador e código de entrega" width="300"> | <img src="store-assets/screenshot-pt-03.png" alt="Previsão recalculada com outra entrega na rota e janela no tema escuro" width="300"> |
 
 <sub>Imagens ilustrativas de divulgação. Para informações sobre os layouts e os testes da versão atual, veja [VALIDATION.md](tests/VALIDATION.md).</sub>
 
@@ -84,7 +94,7 @@ O botão é exibido apenas nas páginas de acompanhamento de pedidos. A extensã
 
 Se preferir instalar a versão de distribuição manualmente:
 
-1. Baixe o [pacote v0.0.9](releases/ifood-pip-0.0.9-chrome-web-store.zip) e extraia o conteúdo.
+1. Baixe o [pacote v0.1.0](releases/ifood-pip-0.1.0-chrome-web-store.zip) e extraia o conteúdo.
 2. Abra `chrome://extensions` no Chrome ou `edge://extensions` no Edge.
 3. Ative o **Modo do desenvolvedor**.
 4. Escolha **Carregar sem compactação** e selecione a pasta extraída que contém o `manifest.json`.
@@ -94,7 +104,7 @@ Se a aba do iFood já estava aberta quando você instalou ou atualizou manualmen
 
 **Requisitos:** Google Chrome 116+ ou versão compatível do Microsoft Edge com suporte a *Document Picture-in-Picture*, uma conta do iFood e um pedido com acompanhamento disponível.
 
-A versão `0.0.9` também está documentada nas [notas de lançamento](releases/NOTES-0.0.9.md) e na [release do GitHub](https://github.com/luannsr12/ifood-pip/releases/tag/0.0.9).
+A versão `0.1.0` está documentada nas [notas de lançamento](releases/NOTES-0.1.0.md).
 
 ## Como funciona
 
@@ -103,6 +113,8 @@ A extensão usa um *content script* do Manifest V3 no domínio `www.ifood.com.br
 Quando a mini janela está aberta, ela pode repetir consultas aos **serviços do próprio iFood**, aproveitando a sessão já autenticada. Novas respostas do site também atualizam a janela, e consultas recentes evitam requisições redundantes.
 
 A mini janela é vinculada à aba original: **fechar ou recarregar essa aba encerra a PiP**. Ao fechar a mini janela, as consultas periódicas independentes da extensão param.
+
+Se o iFood pedir uma nova verificação de segurança (o que pode acontecer quando a aba fica muito tempo em segundo plano), a janela mostra **Reconectar**: um clique traz a página do pedido para a frente, o próprio site renova a sessão e a mini janela volta a atualizar sozinha. A extensão não tenta resolver nem contornar verificações.
 
 A extensão não pede permissões adicionais no `manifest.json`. Para saber quais informações são processadas e como são mantidas temporariamente, leia a [Política de Privacidade](PRIVACY.md).
 
@@ -126,13 +138,13 @@ Para experimentar sem pedidos reais, o projeto inclui um simulador com dados fic
 npm run simulate:realtime
 ```
 
-Esse comando requer Playwright para abrir o cenário no Edge e reproduzir eventos ao longo do tempo; o simulador **não faz parte do pacote publicado**.
+Esse comando requer Playwright para abrir o cenário no Edge e reproduzir eventos ao longo do tempo — inclusive um pedido com outra entrega na rota e uma verificação simulada da Cloudflare. O simulador **não faz parte do pacote publicado**.
 
 **Documentação:** [Arquitetura](ARCHITECTURE.md) · [Testes e simulação](tests/README.md) · [Validação da versão](tests/VALIDATION.md) · [Pacotes de distribuição](releases/README.md).
 
 ## Privacidade e transparência
 
-O iFood PiP **não coleta dados para o desenvolvedor**. Informações do pedido e dados usados nas consultas ficam temporariamente em memória. Apenas o idioma escolhido é salvo localmente, na chave `ifood-pip-language`.
+O iFood PiP **não coleta dados para o desenvolvedor**. Informações do pedido e dados usados nas consultas ficam temporariamente em memória. Apenas o idioma e o tema escolhidos são salvos localmente, nas chaves `ifood-pip-language` e `ifood-pip-theme`.
 
 O funcionamento envolve requisições ao **próprio iFood** e o carregamento das imagens disponibilizadas por ele, inclusive por seus serviços de distribuição de imagens. Não há anúncios, ferramentas de análise ou serviços de acompanhamento mantidos pelo projeto. Mais detalhes em [PRIVACY.md](PRIVACY.md).
 

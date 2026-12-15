@@ -20,13 +20,17 @@ const PLAN=Object.freeze([
   {after:23.5*minute,value:'DELIVERED',label:'Conclusão'}
 ]);
 
+// Grouped route: the courier drops another order first, so the explicit
+// heading-to-your-address event only comes 9 minutes after the dispatch.
+const GROUPED=Object.freeze(PLAN.map(step=>({...step,after:({GOING_TO_DESTINATION:24*minute,ARRIVED_AT_DESTINATION:31*minute,DELIVERY_DROP_CODE_VALIDATION_SUCCESS:32*minute,DELIVERED:32.5*minute})[step.value] ?? step.after})));
+
 function createScenario({now=Date.now,schedule=setTimeout,cancel=clearTimeout,onEvent=()=>{}}={}) {
-  let startedAt=0, orderId='', running=false, timers=[], events=[];
+  let startedAt=0, orderId='', running=false, timers=[], events=[], plan=PLAN, grouped=false;
   const currentTime=value=>new Date(value).toISOString();
   function stop() {timers.forEach(cancel);timers=[];running=false}
-  function start() {
-    stop();startedAt=now();orderId=randomUUID();events=[];running=true;
-    for(const step of PLAN) {
+  function start({grouped:group=false}={}) {
+    stop();startedAt=now();orderId=randomUUID();events=[];running=true;grouped=Boolean(group);plan=grouped?GROUPED:PLAN;
+    for(const step of plan) {
       const emit=()=>{
         const metadata={};
         if(step.value==='CREATED')metadata.newEta=currentTime(startedAt+30*minute);
@@ -48,8 +52,9 @@ function createScenario({now=Date.now,schedule=setTimeout,cancel=clearTimeout,on
   }
   function state() {
     const current=[...events].reverse().find(event=>MILESTONES[event.value]);
-    return {orderId,startedAt,running,now:now(),windowStart:startedAt+20*minute,windowEnd:startedAt+30*minute,expectedCompletion:startedAt+23.5*minute,elapsed:startedAt?Math.max(0,now()-startedAt):0,currentEvent:current?.value || '',currentLabel:current?MILESTONES[current.value].label:'',events:structuredClone(events),plan:PLAN.map(step=>({...step,at:startedAt+step.after,done:events.some(event=>event.value===step.value)})),details:details()};
+    const dispatched=events.some(event=>event.value==='DISPATCHED'),heading=events.some(event=>event.value==='GOING_TO_DESTINATION');
+    return {orderId,startedAt,running,grouped,otherDelivery:grouped&&dispatched&&!heading,now:now(),windowStart:startedAt+20*minute,windowEnd:startedAt+30*minute,expectedCompletion:startedAt+plan.at(-1).after,elapsed:startedAt?Math.max(0,now()-startedAt):0,currentEvent:current?.value || '',currentLabel:current?MILESTONES[current.value].label:'',events:structuredClone(events),plan:plan.map(step=>({...step,at:startedAt+step.after,done:events.some(event=>event.value===step.value)})).sort((a,b)=>a.at-b.at),details:details()};
   }
   return {start,stop,state,events:()=>structuredClone(events),details};
 }
-module.exports={createScenario,PLAN};
+module.exports={createScenario,PLAN,GROUPED};
