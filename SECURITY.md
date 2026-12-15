@@ -2,7 +2,7 @@
 
 ## Versões
 
-Utilize a versão mais recente publicada em [Releases](https://github.com/luannsr12/ifood-pip/releases). A versão de referência deste código-fonte e do pacote de distribuição é 0.0.9. Publicar no GitHub e publicar na Chrome Web Store são processos independentes.
+Utilize a versão mais recente publicada em [Releases](https://github.com/luannsr12/ifood-pip/releases). A versão de referência deste código-fonte e do pacote de distribuição é 0.1.0. Publicar no GitHub e publicar na Chrome Web Store são processos independentes.
 
 ## Relatos
 
@@ -12,6 +12,6 @@ Não inclua cookies, tokens, cabeçalhos de autenticação, códigos reais de en
 
 ## Escopo
 
-A extensão utiliza a sessão já aberta no iFood, mantém dados do pedido e cabeçalhos em memória e armazena localmente apenas a preferência de idioma. Não há servidor do desenvolvedor nem telemetria. Consulte [PRIVACY.md](PRIVACY.md) para os detalhes.
+A extensão utiliza a sessão já aberta no iFood, mantém dados do pedido e cabeçalhos em memória e armazena localmente apenas as preferências de idioma e tema. Recusas de verificação (Cloudflare) ou de sessão pausam as consultas na primeira ocorrência; a extensão não tenta resolver nem contornar verificações. Não há servidor do desenvolvedor nem telemetria. Consulte [PRIVACY.md](PRIVACY.md) para os detalhes.
 
 Os ZIPs de distribuição contêm apenas arquivos de execução, ícones, catálogos e licença. Fontes de desenvolvimento, simuladores, testes, capturas e configurações locais não devem ser incluídos nesses pacotes.
