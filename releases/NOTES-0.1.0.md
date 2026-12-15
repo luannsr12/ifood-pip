@@ -60,12 +60,18 @@ A política foi atualizada para esta versão: a extensão passa a guardar també
 
 ## Download e instalação
 
-Baixe **ifood-pip-0.1.0-chrome-web-store.zip**. O pacote contém somente os nove arquivos de produção: manifest, script compilado, três ícones, três catálogos de tradução e licença.
+Baixe **ifood-pip-0.1.0-chrome-web-store.zip** na seção **Assets** desta release. Esse é o pacote pronto da extensão; os arquivos automáticos **Source code** incluem o repositório completo.
 
-Para instalação manual no Chrome ou Edge, extraia o ZIP, abra a página de extensões, ative o modo do desenvolvedor e selecione **Carregar sem compactação**. Ao atualizar uma instalação local com o iFood já aberto, recarregue a extensão e a aba do pedido.
+Para instalação manual no Chrome ou Edge, extraia o ZIP, abra a página de extensões, ative o modo do desenvolvedor e selecione **Carregar sem compactação**. Ao atualizar uma instalação local com o iFood já aberto, recarregue a extensão e a aba do pedido para carregar o novo script.
+
+O pacote contém somente nove arquivos de produção: manifest, script compilado, três ícones, três catálogos de tradução e licença. Não inclui testes, capturas, `test-results`, `store-assets`, simulador ou dependências de desenvolvimento.
 
 **Arquivo:** `ifood-pip-0.1.0-chrome-web-store.zip` · **Tamanho:** 62.187 bytes · **SHA-256:** `998c3c25f48f9c99642237610b7e689205222dd3f794d5d0479eef8157d26cae`.
 
 ## Validação
 
-Detalhes em [tests/VALIDATION.md](../tests/VALIDATION.md). As verificações usam dados sintéticos e não representam a validação de uma entrega autenticada real no iFood.
+Foram executados 57 testes de módulo e as suítes de navegação, eventos, ciclo completo e recuperação sobre o ZIP extraído, com dados sintéticos: 30 cenários de eventos nos dois modos e nos três idiomas, nomes longos, limites de minutos, janela curta sem gesto, tema escuro, verificação da Cloudflare, reconexão e recarga. O polling real de 60 segundos e a interrupção após fechar a PiP também foram verificados. Isso não representa validação de uma entrega autenticada real no iFood. Detalhes em [tests/VALIDATION.md](../tests/VALIDATION.md).
+
+A publicação no GitHub disponibiliza o pacote para download e não representa uma publicação automática na Chrome Web Store.
+
+[Comparação das alterações entre 0.0.9 e 0.1.0](https://github.com/luannsr12/ifood-pip/compare/0.0.9...0.1.0).

@@ -2,7 +2,7 @@
 
 | Versão | Pacote | Situação |
 | --- | --- | --- |
-| 0.1.0 | [ifood-pip-0.1.0-chrome-web-store.zip](ifood-pip-0.1.0-chrome-web-store.zip) | Pacote pronto; publicação na release do GitHub e nas lojas pendente |
+| 0.1.0 | [ifood-pip-0.1.0-chrome-web-store.zip](ifood-pip-0.1.0-chrome-web-store.zip) | [v0.1.0 no GitHub](https://github.com/luannsr12/ifood-pip/releases/tag/0.1.0) |
 | 0.0.9 | [ifood-pip-0.0.9-chrome-web-store.zip](ifood-pip-0.0.9-chrome-web-store.zip) | [v0.0.9 no GitHub](https://github.com/luannsr12/ifood-pip/releases/tag/0.0.9) |
 | 0.0.8 | [ifood-pip-0.0.8-chrome-web-store.zip](ifood-pip-0.0.8-chrome-web-store.zip) | [Publicada no GitHub](https://github.com/luannsr12/ifood-pip/releases/tag/0.0.8) |
 | 0.0.7 | [ifood-pip-0.0.7-chrome-web-store.zip](ifood-pip-0.0.7-chrome-web-store.zip) | [Publicada no GitHub](https://github.com/luannsr12/ifood-pip/releases/tag/0.0.7) |

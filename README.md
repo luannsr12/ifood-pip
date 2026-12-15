@@ -104,7 +104,7 @@ Se a aba do iFood já estava aberta quando você instalou ou atualizou manualmen
 
 **Requisitos:** Google Chrome 116+ ou versão compatível do Microsoft Edge com suporte a *Document Picture-in-Picture*, uma conta do iFood e um pedido com acompanhamento disponível.
 
-A versão `0.1.0` está documentada nas [notas de lançamento](releases/NOTES-0.1.0.md).
+A versão `0.1.0` também está documentada nas [notas de lançamento](releases/NOTES-0.1.0.md) e na [release do GitHub](https://github.com/luannsr12/ifood-pip/releases/tag/0.1.0).
 
 ## Como funciona
 
