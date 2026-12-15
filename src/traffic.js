@@ -1,4 +1,5 @@
 const {extractDetails,summarizeEvents} = require('./order');
+const {KINDS,classifyResponse} = require('./session');
 module.exports = function createTraffic(context) {
   const {state,getOrderId,renderPip,queueNextPoll} = context;
   function installTrafficObservation() {
@@ -36,8 +37,10 @@ module.exports = function createTraffic(context) {
         if (orderId !== getOrderId()) return false;
         state.capturedSummary = { orderId, summary };
         if (fromPage) {
+          // Fresh data from the site proves its session works again.
           state.lastPageUpdateAt = Date.now();
           state.pollFailures = 0;
+          state.session = null;
         }
         if (state.pip && !state.pip.closed && state.activeOrderId === orderId) {
           state.snapshot = summary;
@@ -55,9 +58,17 @@ module.exports = function createTraffic(context) {
       }
     }
 
+    function recordPageRefusal(kind, orderId) {
+      // The site's own request was challenged: only a page reload renews it.
+      if (kind !== KINDS.challenge || orderId !== getOrderId() || !state.pip || state.pip.closed) return;
+      state.session = {kind, needsReload:true};
+      renderPip();
+    }
+
     function observeFetchResponse(promise, orderId) {
       Promise.resolve(promise).then((response) => {
-        if (!response?.ok) return;
+        const kind = classifyResponse(response);
+        if (kind !== KINDS.ok) return recordPageRefusal(kind, orderId);
         response.clone().json().then(data => recordEvents(data, orderId)).catch(() => {});
       }).catch(() => {});
     }
@@ -109,6 +120,7 @@ module.exports = function createTraffic(context) {
           }])
         };
         xhr.addEventListener('load', () => {
+          if (xhrState.orderId && (xhr.getResponseHeader?.('cf-mitigated') || '').toLowerCase() === 'challenge') return recordPageRefusal(KINDS.challenge, xhrState.orderId);
           if (xhr.status < 200 || xhr.status >= 300) return;
           try {
             const data = xhr.responseType === 'json' ? xhr.response : JSON.parse(xhr.responseText);
@@ -121,12 +133,14 @@ module.exports = function createTraffic(context) {
     };
 
     return async function refreshFromCapturedRequest(orderId) {
-      if (!state.replay || state.replay.orderId !== orderId) return { ok: false, reason: 'waiting' };
+      if (!state.replay || state.replay.orderId !== orderId) return { ok: false, reason: 'waiting', kind: KINDS.waiting };
       // Fetch parte do próprio documento PiP visível, não da aba em segundo plano.
       const response = await state.replay.call(state.pip);
-      if (!response.ok) return { ok: false, reason: `HTTP ${response.status}` };
-      const data = await response.json();
-      return recordEvents(data, orderId, false) ? { ok: true } : { ok:false, reason:'invalid response' };
+      const kind = classifyResponse(response);
+      if (kind !== KINDS.ok) return { ok: false, reason: `HTTP ${response.status}`, kind };
+      let data;
+      try { data = await response.json(); } catch { return { ok:false, reason:'invalid response', kind:KINDS.invalid }; }
+      return recordEvents(data, orderId, false) ? { ok: true, kind } : { ok:false, reason:'invalid response', kind:KINDS.invalid };
     };
   }
 

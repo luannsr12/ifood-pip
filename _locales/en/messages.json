@@ -348,7 +348,7 @@
     }
   },
   "order_unavailable": {
-    "message": "Update unavailable ($reason$). Waiting for iFood.",
+    "message": "Check failed ($reason$). Retrying shortly.",
     "placeholders": {
       "reason": {
         "content": "$1"
@@ -464,5 +464,11 @@
         "content": "$1"
       }
     }
+  },
+  "ui_ifood_requested_a_new_verification": {
+    "message": "iFood asks to verify"
+  },
+  "ui_ifood_session_needs_renewal": {
+    "message": "iFood session expired"
   }
 }
