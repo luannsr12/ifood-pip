@@ -1,6 +1,25 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300" viewBox="0 0 128 128" role="img" aria-label="iFood PiP mini window icon">
-  <rect x="8" y="8" width="112" height="112" rx="28" fill="#ea1d2c"/>
-  <rect x="27" y="33" width="74" height="62" rx="8" fill="#fff"/>
-  <rect x="34" y="40" width="60" height="48" rx="3" fill="#ea1d2c"/>
-  <rect x="59" y="61" width="37" height="29" rx="5" fill="#fff" stroke="#ea1d2c" stroke-width="3"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-label="iFood PiP">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F43B48"/>
+      <stop offset="1" stop-color="#D90F1F"/>
+    </linearGradient>
+    <filter id="lift" x="-30%" y="-30%" width="160%" height="170%">
+      <feDropShadow dx="0" dy="4" stdDeviation="4" flood-color="#5A0008" flood-opacity=".35"/>
+    </filter>
+  </defs>
+  <rect x="8" y="8" width="112" height="112" rx="30" fill="url(#bg)"/>
+  <!-- the page the order lives in -->
+  <rect x="23.5" y="25.5" width="73" height="55" rx="11" fill="none" stroke="#fff" stroke-opacity=".42" stroke-width="5"/>
+  <!-- the floating mini window: stage badge, status line and progress -->
+  <g filter="url(#lift)">
+    <rect x="40" y="50" width="67" height="51" rx="12" fill="#fff"/>
+  </g>
+  <rect x="48" y="58" width="15" height="15" rx="5" fill="#EA1D2C"/>
+  <rect x="68" y="60" width="31" height="5.5" rx="2.75" fill="#17171B"/>
+  <rect x="68" y="69" width="20" height="4.5" rx="2.25" fill="#A2A2AC"/>
+  <rect x="48" y="84" width="11" height="6" rx="3" fill="#17A058"/>
+  <rect x="61.5" y="84" width="11" height="6" rx="3" fill="#17A058"/>
+  <rect x="75" y="84" width="11" height="6" rx="3" fill="#17A058" fill-opacity=".45"/>
+  <rect x="88.5" y="84" width="11" height="6" rx="3" fill="#E3E3E8"/>
 </svg>

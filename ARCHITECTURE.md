@@ -79,6 +79,8 @@ No compacto, um aviso substitui a linha da loja (nunca é cortado) e a faixa inf
 
 ### Ícones e marca
 
+O ícone da extensão (`icons/icon.svg`) representa o próprio produto: a mini janela flutuando sobre a página do pedido, com o selo da etapa, a linha de status e as barras de progresso. `icons/icon-16.svg` é uma versão simplificada e alinhada à grade de pixels para a barra do navegador. Os PNGs de 16, 48 e 128 px e `store-assets/store-logo*` são gerados a partir desses SVGs.
+
 `icons.js` reúne um conjunto único de ícones de contorno (24 px, traço 1,8) desenhado para tamanhos pequenos, incluindo moto com baú, bicicleta e carro para o veículo. A marca iFood permanece como ícone do botão que abre o pedido no iFood. Imagens ausentes usam SVGs locais de loja e retrato de entregador; o fallback permanece enquanto uma imagem real carrega.
 
 ## Previsão e eventos de entrega

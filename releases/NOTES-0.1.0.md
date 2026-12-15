@@ -20,6 +20,7 @@ A versão 0.1.0 redesenha a mini janela por completo. A ideia continua a mesma �
 - **Tema claro e escuro.** Por padrão segue o sistema operacional; pode ser fixado em "Claro" ou "Escuro" nos ajustes.
 - Animações curtas e funcionais: varredura na barra da etapa atual, pulso no selo enquanto o pedido está ativo, troca suave de status e previsão, entrada de novos blocos e o check animado na entrega. Quem prefere menos movimento no sistema não vê animações.
 - O botão na página do iFood também foi atualizado e mostra um ponto verde enquanto a mini janela está aberta.
+- **Novo ícone da extensão:** em vez do símbolo genérico de picture-in-picture, a própria mini janela — um cartão flutuando sobre a página, com o selo da etapa, a linha de status e a barra de progresso. O tamanho de 16 px tem um desenho próprio, alinhado à grade de pixels, para continuar nítido na barra do navegador.
 
 ## Previsão que entende o trajeto
 
@@ -63,7 +64,7 @@ Baixe **ifood-pip-0.1.0-chrome-web-store.zip**. O pacote contém somente os nove
 
 Para instalação manual no Chrome ou Edge, extraia o ZIP, abra a página de extensões, ative o modo do desenvolvedor e selecione **Carregar sem compactação**. Ao atualizar uma instalação local com o iFood já aberto, recarregue a extensão e a aba do pedido.
 
-**Arquivo:** `ifood-pip-0.1.0-chrome-web-store.zip` · **Tamanho:** 53.872 bytes · **SHA-256:** `a0a37ceabe0967a1475e255ab8025153edfaace6e7fff2748217e4efb097f07f`.
+**Arquivo:** `ifood-pip-0.1.0-chrome-web-store.zip` · **Tamanho:** 63.532 bytes · **SHA-256:** `db08454482ae7bd7a412dd7e955c11c4f75ed9d91b50b9fd794f4158c047ee68`.
 
 ## Validação
 
