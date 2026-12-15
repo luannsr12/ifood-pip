@@ -97,7 +97,8 @@ async function capture() {
   return shots;
 }
 
-const LOGO='<svg viewBox="0 0 128 128" aria-hidden="true"><rect x="8" y="8" width="112" height="112" rx="28" fill="#ea1d2c"/><rect x="27" y="33" width="74" height="62" rx="8" fill="#fff"/><rect x="34" y="40" width="60" height="48" rx="3" fill="#ea1d2c"/><rect x="59" y="61" width="37" height="29" rx="5" fill="#fff" stroke="#ea1d2c" stroke-width="3"/></svg>';
+// The extension icon itself (icons/icon.svg), inlined without its fixed size.
+const LOGO=fs.readFileSync(path.join(root,'icons/icon.svg'),'utf8').replace(/ width="128" height="128"/,'');
 const CSS=`*{box-sizing:border-box;margin:0}body{width:var(--w);height:var(--h);overflow:hidden;font-family:"Segoe UI Variable Display","Segoe UI",Inter,Roboto,Arial,sans-serif;color:#17171b;background:#f6f5f3}
 .stage{position:absolute;top:0;bottom:0;right:0;width:var(--stage,52%);background:#fdeced}
 .brand{display:flex;align-items:center;gap:12px;font-weight:750;font-size:25px;letter-spacing:-.01em}.brand svg{width:46px;height:46px}

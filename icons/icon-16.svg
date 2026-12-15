@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" role="img" aria-label="iFood PiP" shape-rendering="crispEdges">
+  <rect x="0" y="0" width="16" height="16" rx="4" fill="#E51A29" shape-rendering="geometricPrecision"/>
+  <rect x="2.5" y="2.5" width="9" height="7" rx="1.5" fill="none" stroke="#fff" stroke-opacity=".55" shape-rendering="geometricPrecision"/>
+  <rect x="5" y="6" width="9" height="8" rx="1.5" fill="#fff" shape-rendering="geometricPrecision"/>
+  <rect x="6" y="7" width="3" height="3" fill="#E51A29"/>
+  <rect x="10" y="7" width="3" height="1" fill="#17171B"/>
+  <rect x="6" y="11" width="5" height="2" fill="#17A058"/>
+  <rect x="11" y="11" width="2" height="2" fill="#D5D5DB"/>
+</svg>
