@@ -1,5 +1,5 @@
-// Real manifest injection in Edge; no account or production order is used.
-const {chromium}=require('playwright');
+// Real manifest injection (Edge by default, see launch.cjs); no account or production order is used.
+const {launch}=require('./launch.cjs');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const os=require('node:os');
@@ -9,7 +9,7 @@ const order=`/pedido/${id}/acompanhar`;
 const host='#ifood-pip-companion-root';
 (async()=>{
   const profile=fs.mkdtempSync(path.join(os.tmpdir(),'ifood-navigation-test-'));
-  const context=await chromium.launchPersistentContext(profile,{channel:'msedge',headless:false,viewport:null,args:['--disable-extensions-except='+process.cwd(),'--load-extension='+process.cwd()]});
+  const context=await launch(profile);
   const errors=[];context.on('page',page=>page.on('pageerror',error=>errors.push(error.message)));
   const fixture=route=>route.fulfill({contentType:'text/html; charset=utf-8',body:'<!doctype html><meta charset="utf-8"><title>Navigation regression</title><body><h1>iFood SPA fixture</h1></body>'});
   try {
